@@ -186,9 +186,8 @@ order: `feat/connect-storage` (migration `0003`, `connect`, relation names),
 Part 3c: what a note is connected to, in one pull request, `feat/neighbors`. No new
 migration.
 
-- `neighbors {id, depth = 1 (1 to 3), relation?}` follows live connections in both
-  directions, at every step only those of `relation` when given. Deleted nodes are not
-  returned or walked through; a deleted start is refused.
+- `neighbors {id, depth = 1 (1 to 3)}` follows live connections in both directions.
+  Deleted nodes are not returned or walked through; a deleted start is refused.
 - Returns `neighbors` (id, type, title, distance, connection: from, to, relation, note),
   each node once at its shortest distance, nearest first, then by title and id, at most
   100, and `total`, the count of all matches.
