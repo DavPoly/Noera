@@ -119,9 +119,9 @@ impl From<Neighbor> for NeighborOutput {
             distance: neighbor.distance,
             connection: ConnectedOutput {
                 connection: ConnectionOutput {
-                    from: neighbor.source_id.to_string(),
-                    to: neighbor.target_id.to_string(),
-                    relation: neighbor.relation,
+                    from: neighbor.connection.source_id().to_string(),
+                    to: neighbor.connection.target_id().to_string(),
+                    relation: neighbor.connection.relation().to_owned(),
                 },
                 note: neighbor.note,
             },
