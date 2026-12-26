@@ -4,7 +4,7 @@
 pub const MODEL_REPOSITORY: &str = "google/embeddinggemma-2";
 /// Longest text in tokens that is embedded; longer text is rejected, never cut off.
 /// It keeps one embedding under 2.5 GB of memory and about 10 seconds on 4 CPU cores,
-/// and leaves room for a full title and body of digits or Chinese.
+/// and leaves room for a full title, headings and passage of digits or Chinese.
 pub const MAX_INPUT_TOKENS: usize = 2400;
 /// Room for the model's query prompt on top of [`MAX_INPUT_TOKENS`].
 pub const PROMPT_RESERVE_TOKENS: usize = 64;

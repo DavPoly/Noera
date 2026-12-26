@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use noera::common::config::Config;
 use noera::common::errors::EmbeddingError;
-use noera::graph::node_constants::{MAX_BODY_CHARS, MAX_TITLE_CHARS};
+use noera::graph::node_constants::{MAX_HEADING_PATH_CHARS, MAX_PASSAGE_CHARS, MAX_TITLE_CHARS};
 use noera::graph::node_model::NewNode;
 use noera::graph::node_service::NodeService;
 use noera::retrieval::embedding::embedder::Embedder;
@@ -55,13 +55,13 @@ async fn question_about_heating_finds_the_boiler_note(pool: PgPool) {
 
 #[test]
 #[ignore = "downloads and runs the 1.5 GB model"]
-fn longest_note_is_embedded_and_text_over_the_token_limit_is_rejected() {
+fn longest_passage_is_embedded_and_text_over_the_token_limit_is_rejected() {
     Config::from_env().unwrap().enter_model_cache_dir().unwrap();
     let embedder: GemmaEmbedder = GemmaEmbedder::default();
     // Digits take a token each; unassigned characters take several.
-    let title: String = "7".repeat(MAX_TITLE_CHARS);
-    let digits: String = "7391804265".repeat(MAX_BODY_CHARS / 10);
-    let rare: String = "\u{10FFFD}".repeat(MAX_BODY_CHARS);
+    let title: String = "7".repeat(MAX_TITLE_CHARS + MAX_HEADING_PATH_CHARS);
+    let digits: String = "7391804265".repeat(MAX_PASSAGE_CHARS / 10);
+    let rare: String = "\u{10FFFD}".repeat(MAX_PASSAGE_CHARS);
 
     assert!(embedder.embed_document(&title, &digits).is_ok());
     for result in [

@@ -6,4 +6,5 @@ pub mod node_gateway;
 pub mod node_model;
 pub mod node_service;
 pub mod node_types;
+pub mod passages;
 pub mod versioning;

@@ -1,0 +1,102 @@
+//! Embedding the passages of a node, and storing them.
+
+use std::sync::Arc;
+
+use pgvector::Vector;
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use crate::common::errors::{EmbeddingError, Error};
+use crate::graph::node_constants::{HEADING_SEPARATOR, MAX_HEADING_PATH_CHARS, MAX_PASSAGE_CHARS};
+use crate::graph::node_gateway::{self, NewChunk};
+use crate::retrieval::chunking::passage_model::Passage;
+use crate::retrieval::chunking::split_markdown;
+use crate::retrieval::embedding::embedder::{Embedder, run_blocking};
+
+/// A passage with its vector, ready to be stored.
+pub(crate) struct EmbeddedPassage {
+    passage: Passage,
+    embedding: Vector,
+}
+
+/// Splits a body and embeds each passage, one model call each.
+///
+/// A body with nothing to split gives one empty passage, so that the title can be found.
+///
+/// # Errors
+///
+/// Returns [`Error::Embedding`], or [`Error::Cancelled`] when `is_cancelled` says between
+/// two passages that the caller gave up.
+pub(crate) async fn embed_passages(
+    embedder: &Arc<dyn Embedder>,
+    title: &str,
+    body: &str,
+    // Borrowed mutably so that the future stays `Send` without the closure being `Sync`.
+    is_cancelled: &mut (impl Fn() -> bool + Send),
+) -> Result<Vec<EmbeddedPassage>, Error> {
+    let mut passages: Vec<Passage> = split_markdown(body, MAX_PASSAGE_CHARS);
+    if passages.is_empty() {
+        passages.push(Passage {
+            heading_path: Vec::new(),
+            content: String::new(),
+        });
+    }
+    let mut ready: Vec<EmbeddedPassage> = Vec::with_capacity(passages.len());
+    for passage in passages {
+        if is_cancelled() {
+            return Err(Error::Cancelled);
+        }
+        let heading_title: String = embedded_title(title, &passage.heading_path);
+        // Indentation can exceed the passage limit, so it is not embedded.
+        let text: String = passage.content.trim_start().to_owned();
+        let embedding: Vec<f32> = run_blocking(
+            embedder,
+            move |model: &dyn Embedder| -> Result<Vec<f32>, EmbeddingError> {
+                model.embed_document(&heading_title, &text)
+            },
+        )
+        .await?;
+        ready.push(EmbeddedPassage {
+            passage,
+            embedding: Vector::from(embedding),
+        });
+    }
+    Ok(ready)
+}
+
+/// The node's title followed by the headings, such as `Title > Trip > Food`.
+fn embedded_title(title: &str, heading_path: &[String]) -> String {
+    let headings: String = heading_path
+        .iter()
+        .flat_map(|heading: &String| -> [&str; 2] { [HEADING_SEPARATOR, heading] })
+        .flat_map(str::chars)
+        .take(MAX_HEADING_PATH_CHARS)
+        .collect();
+    format!("{title}{headings}")
+}
+
+/// Replaces every stored passage of a node.
+///
+/// # Errors
+///
+/// Returns an error when a query fails.
+pub(crate) async fn replace_passages(
+    connection: &mut PgConnection,
+    node_id: Uuid,
+    passages: Vec<EmbeddedPassage>,
+    model: &str,
+) -> Result<(), sqlx::Error> {
+    node_gateway::delete_chunks(connection, node_id).await?;
+    for (ordinal, embedded) in (0_i32..).zip(passages) {
+        let chunk: NewChunk = NewChunk {
+            node_id,
+            ordinal,
+            content: &embedded.passage.content,
+            heading_path: &embedded.passage.heading_path,
+            embedding: embedded.embedding,
+            model,
+        };
+        node_gateway::insert_chunk(connection, chunk).await?;
+    }
+    Ok(())
+}

@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use pgvector::Vector;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
@@ -10,9 +9,9 @@ use super::version_constants::MAX_HISTORY_VERSIONS;
 use super::version_gateway;
 use super::version_model::{History, NodeEdit, Target, Version, VersionSummary};
 use crate::common::errors::Error;
-use crate::graph::node_gateway::{self, NewChunk};
+use crate::graph::node_gateway;
 use crate::graph::node_model::Node;
-use crate::graph::node_service::embed_document;
+use crate::graph::passages::passage_service::{self, EmbeddedPassage};
 use crate::retrieval::embedding::embedder::Embedder;
 
 /// What one change does to a node.
@@ -20,7 +19,7 @@ enum Change {
     Rewrite {
         title: String,
         body: String,
-        embedding: Vector,
+        passages: Vec<EmbeddedPassage>,
     },
     Delete,
     Restore,
@@ -162,13 +161,15 @@ impl VersionService {
         &self,
         target: Target,
         (title, body): (String, String),
-        is_cancelled: impl Fn() -> bool + Send,
+        mut is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<Node, Error> {
-        let embedding: Vector = embed_document(&self.embedder, title.clone(), body.clone()).await?;
+        let passages: Vec<EmbeddedPassage> =
+            passage_service::embed_passages(&self.embedder, &title, &body, &mut is_cancelled)
+                .await?;
         let change: Change = Change::Rewrite {
             title,
             body,
-            embedding,
+            passages,
         };
         self.commit(target, change, is_cancelled).await
     }
@@ -213,7 +214,7 @@ impl VersionService {
         target: Target,
         change: Change,
     ) -> Result<Node, sqlx::Error> {
-        let (title, body, embedding): (String, String, Vector) = match change {
+        let (title, body, passages): (String, String, Vec<EmbeddedPassage>) = match change {
             Change::Delete => {
                 return version_gateway::set_deleted(connection, target.id, true).await;
             }
@@ -223,20 +224,13 @@ impl VersionService {
             Change::Rewrite {
                 title,
                 body,
-                embedding,
-            } => (title, body, embedding),
+                passages,
+            } => (title, body, passages),
         };
         let saved: Node =
             version_gateway::rewrite_node(connection, target.id, &title, &body).await?;
-        node_gateway::delete_chunks(connection, target.id).await?;
-        let chunk: NewChunk = NewChunk {
-            node_id: target.id,
-            ordinal: 0,
-            content: &body,
-            embedding,
-            model: self.embedder.model_name(),
-        };
-        node_gateway::insert_chunk(connection, chunk).await?;
+        let model: &str = self.embedder.model_name();
+        passage_service::replace_passages(connection, target.id, passages, model).await?;
         Ok(saved)
     }
 }
