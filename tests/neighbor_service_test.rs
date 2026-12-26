@@ -182,7 +182,11 @@ async fn connection_given_is_the_stored_one_from_a_previous_node(pool: PgPool) {
         .neighbors
         .into_iter()
         .map(|neighbor: Neighbor| -> (String, Uuid, Uuid) {
-            (neighbor.title, neighbor.source_id, neighbor.target_id)
+            (
+                neighbor.title,
+                neighbor.connection.source_id(),
+                neighbor.connection.target_id(),
+            )
         })
         .collect();
     let mut expected: Vec<(String, Uuid, Uuid)> = Vec::new();
@@ -208,7 +212,7 @@ async fn two_relations_between_a_pair_give_one_result(pool: PgPool) {
 
     assert_eq!(found.total, 1);
     assert_eq!(found.neighbors.len(), 1);
-    assert_eq!(found.neighbors[0].relation, "cites");
+    assert_eq!(found.neighbors[0].connection.relation(), "cites");
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]

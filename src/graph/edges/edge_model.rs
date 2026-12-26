@@ -7,7 +7,7 @@ use crate::common::errors::ValidationError;
 use crate::common::validation::{check_name, check_text};
 
 /// What tells one connection from another: its two ends and its relation.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, sqlx::FromRow)]
 pub struct ConnectionKey {
     pub(super) source_id: Uuid,
     pub(super) target_id: Uuid,
@@ -31,6 +31,24 @@ impl ConnectionKey {
             target_id,
             relation: relation.to_owned(),
         })
+    }
+
+    /// Node the connection starts at.
+    #[must_use]
+    pub fn source_id(&self) -> Uuid {
+        self.source_id
+    }
+
+    /// Node the connection points to.
+    #[must_use]
+    pub fn target_id(&self) -> Uuid {
+        self.target_id
+    }
+
+    /// Name of the relationship.
+    #[must_use]
+    pub fn relation(&self) -> &str {
+        &self.relation
     }
 }
 
@@ -83,12 +101,9 @@ pub struct Neighbor {
     pub title: String,
     /// Fewest steps from the start.
     pub distance: i32,
-    /// Node the connection starts at.
-    pub source_id: Uuid,
-    /// Node the connection points to.
-    pub target_id: Uuid,
-    /// Name of the relationship.
-    pub relation: String,
+    /// The connection that reached the node.
+    #[sqlx(flatten)]
+    pub connection: ConnectionKey,
     /// Why the two are connected.
     pub note: Option<String>,
     /// How many nodes were reached, including those left out.
