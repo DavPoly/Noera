@@ -107,7 +107,7 @@ pub struct Neighborhood {
 
 /// A disconnected connection that was brought back.
 #[derive(Debug, sqlx::FromRow)]
-pub struct RevivedEdge {
+pub struct RestoredEdge {
     /// The note it had, if any.
     pub(super) note: Option<String>,
 }

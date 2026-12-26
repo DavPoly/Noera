@@ -4,7 +4,7 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::edge_constants::MAX_NEIGHBORS;
-use super::edge_model::{ConnectionKey, Neighbor, NeighborRequest, Note, RevivedEdge};
+use super::edge_model::{ConnectionKey, Neighbor, NeighborRequest, Note, RestoredEdge};
 
 /// Locks both ends against changes until the transaction ends, in id order so that two
 /// calls cannot block each other. Returns each node found and whether it is deleted.
@@ -60,10 +60,10 @@ pub async fn insert_edge(
 
 /// Brings back the latest disconnected connection, unless there is none or the two are
 /// connected this way already.
-pub async fn revive_edge(
+pub async fn restore_edge(
     connection: &mut PgConnection,
     key: &ConnectionKey,
-) -> Result<Option<RevivedEdge>, sqlx::Error> {
+) -> Result<Option<RestoredEdge>, sqlx::Error> {
     sqlx::query_as(
         "UPDATE edges SET deleted_at = NULL WHERE id = ( \
          SELECT id FROM edges WHERE source_id = $1 AND target_id = $2 AND relation = $3 \
