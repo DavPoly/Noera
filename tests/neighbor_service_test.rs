@@ -21,7 +21,8 @@ async fn notes(pool: &PgPool, titles: &[&str]) {
     .unwrap();
 }
 
-async fn id(pool: &PgPool, title: &str) -> Uuid {
+/// The id of the note with this title.
+async fn node_id(pool: &PgPool, title: &str) -> Uuid {
     sqlx::query_scalar("SELECT id FROM nodes WHERE title = $1")
         .bind(title)
         .fetch_one(pool)
@@ -41,6 +42,7 @@ async fn number(pool: &PgPool, titles: &[&str]) {
     }
 }
 
+/// Stores a connection from one note to another, adding the relation name if new.
 async fn link(pool: &PgPool, from: &str, to: &str, relation: &str) {
     sqlx::query("INSERT INTO edge_types (name) VALUES ($1) ON CONFLICT DO NOTHING")
         .bind(relation)
@@ -48,8 +50,8 @@ async fn link(pool: &PgPool, from: &str, to: &str, relation: &str) {
         .await
         .unwrap();
     sqlx::query("INSERT INTO edges (source_id, target_id, relation) VALUES ($1, $2, $3)")
-        .bind(id(pool, from).await)
-        .bind(id(pool, to).await)
+        .bind(node_id(pool, from).await)
+        .bind(node_id(pool, to).await)
         .bind(relation)
         .execute(pool)
         .await
@@ -69,6 +71,7 @@ async fn chain(pool: &PgPool) {
     }
 }
 
+/// Asks the service for the neighbors of the note with this title.
 async fn walk(
     pool: &PgPool,
     start: &str,
@@ -76,7 +79,8 @@ async fn walk(
     relation: Option<&str>,
 ) -> Result<Neighborhood, Error> {
     let relation: Option<String> = relation.map(str::to_owned);
-    let request: NeighborRequest = NeighborRequest::new(id(pool, start).await, depth, relation)?;
+    let request: NeighborRequest =
+        NeighborRequest::new(node_id(pool, start).await, depth, relation)?;
     EdgeService::new(pool.clone()).neighbors(request).await
 }
 
@@ -95,6 +99,7 @@ async fn reached(
         .collect()
 }
 
+/// Owns the titles of expected pairs, to compare with what `reached` returns.
 fn at(expected: &[(&str, i32)]) -> Vec<(String, i32)> {
     expected
         .iter()
@@ -192,7 +197,7 @@ async fn connection_given_is_the_stored_one_from_a_previous_node(pool: PgPool) {
         ("far", "right", "far"),
         ("farthest", "farthest", "far"),
     ] {
-        let ends: (Uuid, Uuid) = (id(&pool, from).await, id(&pool, to).await);
+        let ends: (Uuid, Uuid) = (node_id(&pool, from).await, node_id(&pool, to).await);
         expected.push((title.to_owned(), ends.0, ends.1));
     }
     assert_eq!(given, expected);
