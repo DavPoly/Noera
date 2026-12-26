@@ -2,6 +2,8 @@
 # CI runs: cargo-deny --locked check licenses
 
 [licenses]
+# Also check crates used only by tests. cargo-deny skips them by default.
+include-dev = true
 # Permissive licenses, plus MPL-2.0, whose copyleft covers only its own files. A license that
 # is not listed fails the check. Before adding one, make sure that it is compatible with
 # AGPL-3.0. A GPL, LGPL or AGPL dependency can be, but it would also limit offering Noera
