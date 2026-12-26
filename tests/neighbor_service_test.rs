@@ -72,26 +72,14 @@ async fn chain(pool: &PgPool) {
 }
 
 /// Asks the service for the neighbors of the note with this title.
-async fn walk(
-    pool: &PgPool,
-    start: &str,
-    depth: u32,
-    relation: Option<&str>,
-) -> Result<Neighborhood, Error> {
-    let relation: Option<String> = relation.map(str::to_owned);
-    let request: NeighborRequest =
-        NeighborRequest::new(node_id(pool, start).await, depth, relation)?;
+async fn walk(pool: &PgPool, start: &str, depth: u32) -> Result<Neighborhood, Error> {
+    let request: NeighborRequest = NeighborRequest::new(node_id(pool, start).await, depth)?;
     EdgeService::new(pool.clone()).neighbors(request).await
 }
 
 /// The title and distance of every neighbor, in the order returned.
-async fn reached(
-    pool: &PgPool,
-    start: &str,
-    depth: u32,
-    relation: Option<&str>,
-) -> Vec<(String, i32)> {
-    let found: Neighborhood = walk(pool, start, depth, relation).await.unwrap();
+async fn reached(pool: &PgPool, start: &str, depth: u32) -> Vec<(String, i32)> {
+    let found: Neighborhood = walk(pool, start, depth).await.unwrap();
     found
         .neighbors
         .into_iter()
@@ -113,7 +101,7 @@ fn at(expected: &[(&str, i32)]) -> Vec<(String, i32)> {
 async fn connections_are_followed_both_ways_up_to_the_depth(pool: PgPool) {
     chain(&pool).await;
 
-    let found: Vec<(String, i32)> = reached(&pool, "B", 2, None).await;
+    let found: Vec<(String, i32)> = reached(&pool, "B", 2).await;
 
     assert_eq!(found, at(&[("A", 1), ("C", 1), ("D", 2)]));
 }
@@ -123,18 +111,9 @@ async fn cycle_lists_each_node_once_at_its_shortest_distance(pool: PgPool) {
     chain(&pool).await;
     link(&pool, "C", "A", "cites").await;
 
-    let found: Vec<(String, i32)> = reached(&pool, "A", MAX_DEPTH, None).await;
+    let found: Vec<(String, i32)> = reached(&pool, "A", MAX_DEPTH).await;
 
     assert_eq!(found, at(&[("B", 1), ("C", 1), ("D", 2), ("E", 3)]));
-}
-
-#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn relation_applies_to_every_step(pool: PgPool) {
-    chain(&pool).await;
-
-    let found: Vec<(String, i32)> = reached(&pool, "A", MAX_DEPTH, Some("cites")).await;
-
-    assert_eq!(found, at(&[("B", 1)]));
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
@@ -145,8 +124,8 @@ async fn deleted_node_is_not_walked_through(pool: PgPool) {
         .await
         .unwrap();
 
-    let found: Vec<(String, i32)> = reached(&pool, "A", MAX_DEPTH, None).await;
-    let from_deleted: Result<Neighborhood, Error> = walk(&pool, "C", 1, None).await;
+    let found: Vec<(String, i32)> = reached(&pool, "A", MAX_DEPTH).await;
+    let from_deleted: Result<Neighborhood, Error> = walk(&pool, "C", 1).await;
 
     assert_eq!(found, at(&[("B", 1)]));
     assert!(matches!(from_deleted, Err(Error::NodeDeleted)));
@@ -160,7 +139,7 @@ async fn disconnected_connection_is_not_followed(pool: PgPool) {
         .await
         .unwrap();
 
-    let found: Vec<(String, i32)> = reached(&pool, "A", MAX_DEPTH, None).await;
+    let found: Vec<(String, i32)> = reached(&pool, "A", MAX_DEPTH).await;
 
     assert_eq!(found, at(&[("B", 1)]));
 }
@@ -181,7 +160,7 @@ async fn connection_given_is_the_stored_one_from_a_previous_node(pool: PgPool) {
         link(&pool, from, to, "cites").await;
     }
 
-    let found: Neighborhood = walk(&pool, "start", MAX_DEPTH, None).await.unwrap();
+    let found: Neighborhood = walk(&pool, "start", MAX_DEPTH).await.unwrap();
 
     let given: Vec<(String, Uuid, Uuid)> = found
         .neighbors
@@ -213,7 +192,7 @@ async fn two_relations_between_a_pair_give_one_result(pool: PgPool) {
     link(&pool, "A", "B", "part_of").await;
     link(&pool, "A", "B", "cites").await;
 
-    let found: Neighborhood = walk(&pool, "A", 1, None).await.unwrap();
+    let found: Neighborhood = walk(&pool, "A", 1).await.unwrap();
 
     assert_eq!(found.total, 1);
     assert_eq!(found.neighbors.len(), 1);
@@ -233,7 +212,7 @@ async fn nearest_are_kept_and_all_are_counted_past_the_cap(pool: PgPool) {
     }
     link(&pool, titles[0], "A far one", "cites").await;
 
-    let found: Neighborhood = walk(&pool, "start", 2, None).await.unwrap();
+    let found: Neighborhood = walk(&pool, "start", 2).await.unwrap();
 
     assert_eq!(found.total, i64::from(MAX_NEIGHBORS) + 2);
     assert_eq!(found.neighbors.len(), titles.len() - 1);
@@ -245,13 +224,12 @@ async fn nearest_are_kept_and_all_are_counted_past_the_cap(pool: PgPool) {
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn unknown_start_and_bad_inputs_are_refused(pool: PgPool) {
-    let request: NeighborRequest = NeighborRequest::new(Uuid::nil(), 1, None).unwrap();
+    let request: NeighborRequest = NeighborRequest::new(Uuid::nil(), 1).unwrap();
 
     let unknown: Result<Neighborhood, Error> = EdgeService::new(pool).neighbors(request).await;
 
     assert!(matches!(unknown, Err(Error::NodeNotFound)));
-    for (depth, relation) in [(0, None), (MAX_DEPTH + 1, None), (1, Some("Depends on"))] {
-        let relation: Option<String> = relation.map(str::to_owned);
-        assert!(NeighborRequest::new(Uuid::nil(), depth, relation).is_err());
+    for depth in [0, MAX_DEPTH + 1] {
+        assert!(NeighborRequest::new(Uuid::nil(), depth).is_err());
     }
 }

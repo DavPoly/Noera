@@ -134,7 +134,7 @@ async fn bad_neighbors_input_is_reported_as_a_tool_error(pool: PgPool) {
     for (field, value, expected) in [
         ("id", json!("not-an-id"), "no node has this id"),
         ("depth", json!(4), "depth must be between 1 and 3"),
-        ("relation", json!("Depends on"), "relation must"),
+        ("relation", json!("cites"), "unknown field `relation`"),
         ("extra", json!(1), "unknown field `extra`"),
     ] {
         let mut arguments: Value = json!({ "id": ends["from"] });

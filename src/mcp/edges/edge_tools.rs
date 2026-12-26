@@ -95,7 +95,7 @@ impl ToolServer {
         Parameters(input): Parameters<NeighborsInput>,
     ) -> Result<Json<NeighborsOutput>, String> {
         let id: Uuid = parse_id("neighbors", &input.id)?;
-        let request: NeighborRequest = NeighborRequest::new(id, input.depth, input.relation)
+        let request: NeighborRequest = NeighborRequest::new(id, input.depth)
             .map_err(|error: ValidationError| -> String { report("neighbors", &error.into()) })?;
         let found: Neighborhood = self
             .edges

@@ -118,12 +118,12 @@ pub async fn find_neighbors(
              (VALUES (source_id, target_id), (target_id, source_id)) \
              AS ends (node_id, neighbor_id) \
            JOIN nodes ON nodes.id = ends.neighbor_id AND nodes.deleted_at IS NULL \
-           WHERE edges.deleted_at IS NULL AND ($2::text IS NULL OR relation = $2) \
+           WHERE edges.deleted_at IS NULL \
          ), walk (id, distance) AS ( \
            SELECT $1::uuid, 0 \
            UNION \
            SELECT links.neighbor_id, walk.distance + 1 FROM walk \
-           JOIN links ON links.node_id = walk.id WHERE walk.distance < $3 \
+           JOIN links ON links.node_id = walk.id WHERE walk.distance < $2 \
          ), reached AS ( \
            SELECT id, min(distance) AS distance FROM walk GROUP BY id \
          ), found AS ( \
@@ -138,10 +138,9 @@ pub async fn find_neighbors(
          SELECT id, node_type, title, distance, source_id, target_id, relation, note, \
            count(*) OVER () AS total \
          FROM found JOIN nodes USING (id) \
-         ORDER BY distance, title, id LIMIT $4",
+         ORDER BY distance, title, id LIMIT $3",
     )
     .bind(request.start_id)
-    .bind(&request.relation)
     .bind(i64::from(request.depth))
     .bind(i64::from(MAX_NEIGHBORS))
     .fetch_all(pool)

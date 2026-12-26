@@ -25,9 +25,9 @@ Example: {\"from\": \"3f2b8c1e-5d4a-4b7e-9c1f-0a2b3c4d5e6f\", \
 
 /// Description of `neighbors`.
 pub const NEIGHBORS_DESCRIPTION: &str = "List the notes connected to a note, following \
-connections in both directions up to `depth` steps (1 to 3, default 1), optionally only those \
-of one `relation`. Returns at most 100 `neighbors` and the `total`; each has the `connection` \
-that reached it. Deleted notes are skipped.";
+connections in both directions up to `depth` steps (1 to 3, default 1). Returns at most 100 \
+`neighbors` and the `total`; each has the `connection` that reached it. Deleted notes are \
+skipped.";
 
 #[cfg(test)]
 mod tests {

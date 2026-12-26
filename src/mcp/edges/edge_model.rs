@@ -67,9 +67,6 @@ pub struct NeighborsInput {
     #[serde(default = "default_depth")]
     #[schemars(range(min = 1, max = MAX_DEPTH))]
     pub depth: u32,
-    /// Follow only this relationship.
-    #[schemars(regex(pattern = NAME_PATTERN.as_str()))]
-    pub relation: Option<String>,
 }
 
 fn default_depth() -> u32 {
