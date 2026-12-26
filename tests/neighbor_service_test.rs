@@ -161,10 +161,10 @@ async fn disconnected_connection_is_not_followed(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn connection_given_is_the_stored_one_from_a_nearer_node(pool: PgPool) {
+async fn connection_given_is_the_stored_one_from_a_previous_node(pool: PgPool) {
     notes(&pool, &["start", "left", "right", "far", "farthest"]).await;
     // Among the connections of a node, the one from the lowest id is picked, so every
-    // node that is not nearer gets a lower id than the nearer one.
+    // node that is not at the previous step gets a lower id than the one that is.
     number(&pool, &["farthest", "left", "right", "far", "start"]).await;
     for (from, to) in [
         ("left", "start"),
