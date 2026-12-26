@@ -46,10 +46,10 @@ impl EdgeService {
         check_ends(&key, &found)?;
         edge_gateway::insert_relation(&mut transaction, &key.relation).await?;
         if note.is_none()
-            && let Some(revived) = edge_gateway::revive_edge(&mut transaction, &key).await?
+            && let Some(restored) = edge_gateway::restore_edge(&mut transaction, &key).await?
         {
             finish(transaction, is_cancelled).await?;
-            return Ok(revived.note);
+            return Ok(restored.note);
         }
         if !edge_gateway::insert_edge(&mut transaction, &key, note.as_ref()).await? {
             return Err(Error::AlreadyConnected);
@@ -70,7 +70,7 @@ impl EdgeService {
     ) -> Result<(), Error> {
         let mut transaction: Transaction<Postgres> = self.pool.begin().await?;
         // Without this, a concurrent `connect` could add a connection without the note
-        // instead of reviving this one.
+        // instead of restoring this one.
         edge_gateway::lock_ends(&mut transaction, &key).await?;
         if !edge_gateway::delete_edge(&mut transaction, &key).await? {
             return Err(Error::NotConnected);

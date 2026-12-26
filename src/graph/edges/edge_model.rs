@@ -57,21 +57,15 @@ impl ConnectionKey {
 pub struct NeighborRequest {
     pub(super) start_id: Uuid,
     pub(super) depth: u32,
-    pub(super) relation: Option<String>,
 }
 
 impl NeighborRequest {
-    /// Checks the number of steps and the name of the only relation to follow.
+    /// Checks the number of steps.
     ///
     /// # Errors
     ///
-    /// Returns [`ValidationError`] when the depth is not 1 to [`MAX_DEPTH`], or the
-    /// relation does not follow the rule of type names.
-    pub fn new(
-        start_id: Uuid,
-        depth: u32,
-        relation: Option<String>,
-    ) -> Result<Self, ValidationError> {
+    /// Returns [`ValidationError`] when the depth is not 1 to [`MAX_DEPTH`].
+    pub fn new(start_id: Uuid, depth: u32) -> Result<Self, ValidationError> {
         if !(1..=MAX_DEPTH).contains(&depth) {
             return Err(ValidationError::OutOfRange {
                 field: "depth",
@@ -79,14 +73,7 @@ impl NeighborRequest {
                 max: MAX_DEPTH,
             });
         }
-        if let Some(relation) = &relation {
-            check_name("relation", relation)?;
-        }
-        Ok(Self {
-            start_id,
-            depth,
-            relation,
-        })
+        Ok(Self { start_id, depth })
     }
 }
 
@@ -122,7 +109,7 @@ pub struct Neighborhood {
 
 /// A disconnected connection that was brought back.
 #[derive(Debug, sqlx::FromRow)]
-pub struct RevivedEdge {
+pub struct RestoredEdge {
     /// The note it had, if any.
     pub(super) note: Option<String>,
 }

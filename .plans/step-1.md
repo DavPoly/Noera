@@ -177,11 +177,21 @@ then `feat/type-tools` (`define_type` and `list_types`).
 
 Part 3b: named, directed connections between notes, in three pull requests, merged in
 order: `feat/connect-storage` (migration `0003`, `connect`, relation names),
-`feat/disconnect-storage` (`disconnect`, revival), then `feat/connect-tools`.
+`feat/disconnect-storage` (`disconnect`, restoring), then `feat/connect-tools`.
 
 - `connect {from, to, relation, note?}` and `disconnect {from, to, relation}`;
   `list_types_and_relations` also returns the relation names.
-- Reconnecting without a note revives the old row; with a note it adds a row.
+- Reconnecting without a note restores the old row; with a note it adds a row.
+
+Part 3c: what a note is connected to, in one pull request, `feat/neighbors`. No new
+migration.
+
+- `neighbors {id, depth = 1 (1 to 3)}` follows live connections in both directions.
+  Deleted nodes are not returned or walked through; a deleted start is refused.
+- Returns `neighbors` (id, type, title, distance, connection: from, to, relation, note),
+  each node once at its shortest distance, nearest first, then by title and id, at most
+  100, and `total`, the count of all matches.
+- Known limit: each call reads the whole edge table.
 
 ## Decisions log
 

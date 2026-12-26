@@ -177,7 +177,7 @@ async fn cancelled_connection_saves_nothing(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn connecting_again_without_a_note_revives_the_old_one(pool: PgPool) {
+async fn connecting_again_without_a_note_restores_the_old_one(pool: PgPool) {
     let fixture: Fixture = Fixture::new(pool).await;
     fixture.connect(Some("why")).await.unwrap();
     fixture.disconnect().await.unwrap();
@@ -200,7 +200,7 @@ async fn connecting_again_with_a_note_keeps_the_old_one_in_history(pool: PgPool)
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn cancelled_revival_leaves_the_connection_disconnected(pool: PgPool) {
+async fn cancelled_restore_leaves_the_connection_disconnected(pool: PgPool) {
     let fixture: Fixture = Fixture::new(pool).await;
     fixture.connect(Some("why")).await.unwrap();
     fixture.disconnect().await.unwrap();
@@ -215,7 +215,7 @@ async fn cancelled_revival_leaves_the_connection_disconnected(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn reviving_brings_back_only_the_latest_disconnected_one(pool: PgPool) {
+async fn restoring_brings_back_only_the_latest_disconnected_one(pool: PgPool) {
     let fixture: Fixture = Fixture::new(pool).await;
     for text in ["old", "new"] {
         fixture.connect(Some(text)).await.unwrap();
@@ -318,7 +318,7 @@ async fn connect_racing_a_disconnect_keeps_the_note(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn revival_follows_the_order_of_disconnections(pool: PgPool) {
+async fn restore_follows_the_order_of_disconnections(pool: PgPool) {
     let fixture: Fixture = Fixture::new(pool).await;
     fixture.connect(Some("old")).await.unwrap();
     // Holding the ends makes `disconnect` start before "old" is disconnected.
