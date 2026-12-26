@@ -177,11 +177,11 @@ then `feat/type-tools` (`define_type` and `list_types`).
 
 Part 3b: named, directed connections between notes, in three pull requests, merged in
 order: `feat/connect-storage` (migration `0003`, `connect`, relation names),
-`feat/disconnect-storage` (`disconnect`, revival), then `feat/connect-tools`.
+`feat/disconnect-storage` (`disconnect`, restoring), then `feat/connect-tools`.
 
 - `connect {from, to, relation, note?}` and `disconnect {from, to, relation}`;
   `list_types_and_relations` also returns the relation names.
-- Reconnecting without a note revives the old row; with a note it adds a row.
+- Reconnecting without a note restores the old row; with a note it adds a row.
 
 Part 3c: what a note is connected to, in one pull request, `feat/neighbors`. No new
 migration.
