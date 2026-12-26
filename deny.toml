@@ -1,0 +1,20 @@
+# Checks that every dependency's license allows Noera to be released under AGPL-3.0-only.
+# CI runs: cargo-deny --locked check licenses
+
+[licenses]
+# Permissive licenses, plus MPL-2.0, whose copyleft covers only its own files. A license that
+# is not listed fails the check. Before adding one, make sure that it is compatible with
+# AGPL-3.0. A GPL, LGPL or AGPL dependency can be, but it would also limit offering Noera
+# under a second, commercial license.
+allow = [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "BSL-1.0", # Boost Software License, not the Business Source License (BUSL-1.1)
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+]
+exceptions = [{ crate = "noera", allow = ["AGPL-3.0-only"] }]
