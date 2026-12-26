@@ -98,8 +98,11 @@ pub async fn delete_edge(
     Ok(deleted == 1)
 }
 
-/// The live nodes within reach of the start. Connections are stored from one node to
-/// another and are followed in either direction.
+/// The live nodes within reach of the start.
+///
+/// A connection is stored in one direction, from `source_id` to `target_id`, but searched in
+/// both. `links` therefore lists each one twice, once from each of its two nodes, as
+/// `node_id` and its `neighbor_id`.
 ///
 /// `walk` holds every node with each number of steps that leads to it, so the depth ends
 /// it even in a cycle, and `reached` keeps the fewest. Each node is then given one of the
@@ -110,26 +113,27 @@ pub async fn find_neighbors(
 ) -> Result<Vec<Neighbor>, sqlx::Error> {
     sqlx::query_as(
         "WITH RECURSIVE links AS ( \
-           SELECT ends.this_end, ends.other_end, source_id, target_id, relation, note FROM edges \
+           SELECT ends.node_id, ends.neighbor_id, source_id, target_id, relation, note FROM edges \
            CROSS JOIN LATERAL \
-             (VALUES (source_id, target_id), (target_id, source_id)) AS ends (this_end, other_end) \
-           JOIN nodes ON nodes.id = ends.other_end AND nodes.deleted_at IS NULL \
+             (VALUES (source_id, target_id), (target_id, source_id)) \
+             AS ends (node_id, neighbor_id) \
+           JOIN nodes ON nodes.id = ends.neighbor_id AND nodes.deleted_at IS NULL \
            WHERE edges.deleted_at IS NULL AND ($2::text IS NULL OR relation = $2) \
          ), walk (id, distance) AS ( \
            SELECT $1::uuid, 0 \
            UNION \
-           SELECT links.other_end, walk.distance + 1 FROM walk \
-           JOIN links ON links.this_end = walk.id WHERE walk.distance < $3 \
+           SELECT links.neighbor_id, walk.distance + 1 FROM walk \
+           JOIN links ON links.node_id = walk.id WHERE walk.distance < $3 \
          ), reached AS ( \
            SELECT id, min(distance) AS distance FROM walk GROUP BY id \
          ), found AS ( \
            SELECT DISTINCT ON (reached.id) reached.id, reached.distance, \
              source_id, target_id, relation, note FROM reached \
-           JOIN links ON links.other_end = reached.id \
+           JOIN links ON links.neighbor_id = reached.id \
            JOIN reached AS previous \
-             ON previous.id = links.this_end AND previous.distance = reached.distance - 1 \
+             ON previous.id = links.node_id AND previous.distance = reached.distance - 1 \
            WHERE reached.distance > 0 \
-           ORDER BY reached.id, links.this_end, relation, source_id \
+           ORDER BY reached.id, links.node_id, relation, source_id \
          ) \
          SELECT id, node_type, title, distance, source_id, target_id, relation, note, \
            count(*) OVER () AS total \
