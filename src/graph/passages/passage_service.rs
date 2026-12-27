@@ -7,7 +7,9 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::common::errors::{EmbeddingError, Error};
-use crate::graph::node_constants::{HEADING_SEPARATOR, MAX_HEADING_PATH_CHARS, MAX_PASSAGE_CHARS};
+use crate::graph::node_constants::{
+    HEADING_SEPARATOR, MAX_HEADING_PATH_CHARS, MAX_PASSAGE_CHARS, MAX_PASSAGES,
+};
 use crate::graph::node_gateway::{self, NewChunk};
 use crate::retrieval::chunking::passage_model::Passage;
 use crate::retrieval::chunking::split_markdown;
@@ -25,8 +27,9 @@ pub(crate) struct EmbeddedPassage {
 ///
 /// # Errors
 ///
-/// Returns [`Error::Embedding`], or [`Error::Cancelled`] when `is_cancelled` says between
-/// two passages that the caller gave up.
+/// Returns [`Error::TooManyPassages`] before anything is embedded, [`Error::Embedding`],
+/// or [`Error::Cancelled`] when `is_cancelled` says between two passages that the caller
+/// gave up.
 pub(crate) async fn embed_passages(
     embedder: &Arc<dyn Embedder>,
     title: &str,
@@ -35,6 +38,12 @@ pub(crate) async fn embed_passages(
     is_cancelled: &mut (impl Fn() -> bool + Send),
 ) -> Result<Vec<EmbeddedPassage>, Error> {
     let mut passages: Vec<Passage> = split_markdown(body, MAX_PASSAGE_CHARS);
+    if passages.len() > MAX_PASSAGES {
+        return Err(Error::TooManyPassages {
+            count: passages.len(),
+            max: MAX_PASSAGES,
+        });
+    }
     if passages.is_empty() {
         passages.push(Passage {
             heading_path: Vec::new(),
@@ -55,7 +64,15 @@ pub(crate) async fn embed_passages(
                 model.embed_document(&heading_title, &text)
             },
         )
-        .await?;
+        .await
+        .map_err(|error: EmbeddingError| -> EmbeddingError {
+            match error {
+                EmbeddingError::TooLong { tokens, max } => {
+                    EmbeddingError::PassageTooLong { tokens, max }
+                }
+                other => other,
+            }
+        })?;
         ready.push(EmbeddedPassage {
             passage,
             embedding: Vector::from(embedding),
@@ -64,15 +81,17 @@ pub(crate) async fn embed_passages(
     Ok(ready)
 }
 
-/// The node's title followed by the headings, such as `Title > Trip > Food`.
+/// The node's title followed by the headings, such as `Title > Trip > Food`. When the
+/// headings are too long, their end is kept, as the innermost ones say the most.
 fn embedded_title(title: &str, heading_path: &[String]) -> String {
-    let headings: String = heading_path
-        .iter()
-        .flat_map(|heading: &String| -> [&str; 2] { [HEADING_SEPARATOR, heading] })
-        .flat_map(str::chars)
-        .take(MAX_HEADING_PATH_CHARS)
-        .collect();
-    format!("{title}{headings}")
+    if heading_path.is_empty() {
+        return title.to_owned();
+    }
+    let headings: String = heading_path.join(HEADING_SEPARATOR);
+    let room: usize = MAX_HEADING_PATH_CHARS - HEADING_SEPARATOR.len();
+    let excess: usize = headings.chars().count().saturating_sub(room);
+    let kept: String = headings.chars().skip(excess).collect();
+    format!("{title}{HEADING_SEPARATOR}{kept}")
 }
 
 /// Replaces every stored passage of a node.

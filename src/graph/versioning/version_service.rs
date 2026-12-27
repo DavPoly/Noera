@@ -35,8 +35,8 @@ enum RequiredState {
 /// Changes to existing nodes.
 ///
 /// Every change names the revision it was made from and keeps the version it replaces.
-/// Nothing is saved when it fails, or when `is_cancelled` says after the writes that the
-/// caller gave up.
+/// Nothing is saved when it fails, or when `is_cancelled` says between two passages or
+/// after the writes that the caller gave up.
 #[derive(Clone)]
 pub struct VersionService {
     pool: PgPool,

@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use noera::common::database::MIGRATOR;
 use noera::common::errors::{EmbeddingError, Error};
-use noera::graph::node_constants::{MAX_HEADING_PATH_CHARS, MAX_PASSAGE_CHARS};
+use noera::graph::node_constants::{MAX_HEADING_PATH_CHARS, MAX_PASSAGE_CHARS, MAX_PASSAGES};
 use noera::graph::node_model::{NewNode, Node};
 use noera::graph::node_service::NodeService;
 use noera::graph::versioning::version_model::{NodeEdit, Target};
@@ -22,18 +22,24 @@ use uuid::Uuid;
 /// Ordinal, heading path and content.
 type Chunk = (i32, Option<Vec<String>>, String);
 
+/// A passage holding this is refused as too long.
+const DENSE: &str = "dense";
+
 /// Keeps the title and text of every document it embeds.
 #[derive(Default)]
 struct RecordingEmbedder(Mutex<Vec<(String, String)>>);
 
 impl Embedder for RecordingEmbedder {
     fn model_name(&self) -> &'static str {
-        "word-test-model"
+        WordEmbedder.model_name()
     }
 
     fn embed_document(&self, title: &str, body: &str) -> Result<Vec<f32>, EmbeddingError> {
         let document: (String, String) = (title.to_owned(), body.to_owned());
         self.0.lock().unwrap().push(document);
+        if body.contains(DENSE) {
+            return Err(EmbeddingError::TooLong { tokens: 2, max: 1 });
+        }
         WordEmbedder.embed_document(title, body)
     }
 
@@ -97,7 +103,7 @@ async fn markdown_note_is_saved_as_passages_under_their_headings(pool: PgPool) {
 async fn long_headings_and_indentation_are_capped_only_in_what_is_embedded(pool: PgPool) {
     let embedder: Arc<RecordingEmbedder> = Arc::default();
     let indented: String = format!("{}code", " ".repeat(MAX_PASSAGE_CHARS * 3));
-    let body: String = format!("# {}\n\ntext\n\n{indented}", "h".repeat(1000));
+    let body: String = format!("# {}\n\n## Food\n\n{indented}", "h".repeat(1000));
 
     let node: Node = save(&pool, embedder.clone(), &body).await;
 
@@ -105,6 +111,8 @@ async fn long_headings_and_indentation_are_capped_only_in_what_is_embedded(pool:
         assert!(title.chars().count() <= "Japan".len() + MAX_HEADING_PATH_CHARS);
         assert!(text.chars().count() <= MAX_PASSAGE_CHARS);
     }
+    let innermost: String = embedder.0.lock().unwrap().last().unwrap().0.clone();
+    assert!(innermost.ends_with("h > Food"), "{innermost}");
     let stored: Vec<Chunk> = chunks(&pool, node.id).await;
     assert!(
         stored
@@ -155,4 +163,74 @@ async fn cancelling_between_passages_stops_embedding(pool: PgPool) {
 
     assert!(matches!(result, Err(Error::Cancelled)));
     assert_eq!(embedder.0.lock().unwrap().len(), 1);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn too_many_passages_are_refused_before_embedding(pool: PgPool) {
+    let embedder: Arc<RecordingEmbedder> = Arc::default();
+    let node: Node = save(&pool, Arc::new(WordEmbedder), &"# a\n".repeat(MAX_PASSAGES)).await;
+    let body: String = "# a\n".repeat(MAX_PASSAGES + 1);
+    let new: NewNode = NewNode::new("note".to_owned(), "a".to_owned(), body.clone()).unwrap();
+    let edit: NodeEdit = NodeEdit::new(None, Some(body)).unwrap();
+    let target: Target = Target {
+        id: node.id,
+        expected_revision: 1,
+    };
+
+    let created: Result<Node, Error> = NodeService::new(pool.clone(), embedder.clone())
+        .create(new, || -> bool { false })
+        .await;
+    let updated: Result<Node, Error> = VersionService::new(pool, embedder.clone())
+        .update(target, edit, || -> bool { false })
+        .await;
+
+    for result in [created, updated] {
+        assert!(matches!(
+            result,
+            Err(Error::TooManyPassages { count: 101, .. })
+        ));
+    }
+    assert!(embedder.0.lock().unwrap().is_empty());
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_refused_later_passage_saves_nothing(pool: PgPool) {
+    let body: String = format!("first\n\n# {DENSE}");
+    let new: NewNode = NewNode::new("note".to_owned(), "a".to_owned(), body).unwrap();
+
+    let result: Result<Node, Error> =
+        NodeService::new(pool.clone(), Arc::<RecordingEmbedder>::default())
+            .create(new, || -> bool { false })
+            .await;
+
+    assert!(matches!(
+        result,
+        Err(Error::Embedding(EmbeddingError::PassageTooLong { .. }))
+    ));
+    let saved: i64 = sqlx::query_scalar("SELECT count(*) FROM nodes")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(saved, 0);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn updating_a_note_saved_before_passages_replaces_its_passage(pool: PgPool) {
+    let node: Node = save(&pool, Arc::new(WordEmbedder), "Ramen.").await;
+    sqlx::query("UPDATE chunks SET heading_path = NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let edit: NodeEdit = NodeEdit::new(None, Some("Udon.".to_owned())).unwrap();
+    let target: Target = Target {
+        id: node.id,
+        expected_revision: 1,
+    };
+
+    VersionService::new(pool.clone(), Arc::new(WordEmbedder))
+        .update(target, edit, || -> bool { false })
+        .await
+        .unwrap();
+
+    assert_eq!(chunks(&pool, node.id).await, [chunk(0, &[], "Udon.")]);
 }

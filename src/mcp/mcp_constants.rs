@@ -23,8 +23,8 @@ characters; the full text, as Markdown if it has sections) and optionally `type`
 \"note\"; `list_types_and_relations` shows the types and `define_type` adds one). Returns the \
 new node's `id`, `type`, `title` and `revision`. Every call saves a new node, even when an \
 identical one exists, so do not retry a call that succeeded. A long body is split into \
-passages at its headings, so that `search` can find each part. Saving can take from a few \
-seconds to a few minutes for a very long body. Fails without saving \
+passages at its headings, so that `search` can find each part (at most 100 passages). \
+Saving can take from a few seconds to a few minutes for a very long body. Fails without saving \
 anything when a limit is broken, the text has too many tokens for the model (possible with \
 unusual symbols), the type is unknown, the embedding model fails or the database is unreachable. \
 Example: {\"title\": \"Boiler service\", \"body\": \"The boiler was serviced in March.\"}";
