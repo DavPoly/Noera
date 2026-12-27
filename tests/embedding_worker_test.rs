@@ -11,7 +11,7 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use noera::common::database::MIGRATOR;
 use noera::common::errors::EmbeddingError;
-use noera::graph::indexing::index_worker::IndexWorker;
+use noera::graph::embedding_jobs::embedding_worker::EmbeddingWorker;
 use noera::graph::node_model::{NewNode, Node};
 use noera::graph::node_service::NodeService;
 use noera::graph::versioning::version_model::{NodeEdit, Target};
@@ -25,7 +25,7 @@ use pgvector::Vector;
 use serde_json::json;
 use sqlx::PgPool;
 use support::mcp_client::{Client, HeldEmbedder, call, connect_to};
-use support::{WordEmbedder, index_with};
+use support::{WordEmbedder, embed_with};
 
 /// Content, whether it has a vector of the word model and why not.
 type State = (String, bool, Option<String>);
@@ -124,7 +124,7 @@ async fn waiting_chunk_is_searchable_once_the_worker_has_embedded_it(pool: PgPoo
     save_waiting(&pool, "Serviced").await;
     assert!(found(&pool, "boiler").await.is_empty());
 
-    index_with(&pool, Arc::new(WordEmbedder)).await;
+    embed_with(&pool, Arc::new(WordEmbedder)).await;
 
     assert_eq!(states(&pool).await, [ready("Serviced")]);
     assert_eq!(found(&pool, "boiler").await, ["Serviced"]);
@@ -133,13 +133,13 @@ async fn waiting_chunk_is_searchable_once_the_worker_has_embedded_it(pool: PgPoo
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn chunk_of_another_model_is_embedded_again(pool: PgPool) {
     save_waiting(&pool, "Serviced").await;
-    index_with(&pool, Arc::new(WordEmbedder)).await;
+    embed_with(&pool, Arc::new(WordEmbedder)).await;
     sqlx::query("UPDATE chunks SET model = 'old-model'")
         .execute(&pool)
         .await
         .unwrap();
 
-    index_with(&pool, Arc::new(WordEmbedder)).await;
+    embed_with(&pool, Arc::new(WordEmbedder)).await;
 
     assert_eq!(states(&pool).await, [ready("Serviced")]);
 }
@@ -149,9 +149,9 @@ async fn failure_is_stored_and_tried_again_only_when_asked(pool: PgPool) {
     save_waiting(&pool, "# One\n\n# Two").await;
     let embedder: Arc<SwitchEmbedder> = Arc::default();
     embedder.0.store(true, Ordering::SeqCst);
-    let worker: IndexWorker = IndexWorker::new(pool.clone(), embedder.clone());
+    let worker: EmbeddingWorker = EmbeddingWorker::new(pool.clone(), embedder.clone());
 
-    worker.index_pending().await.unwrap();
+    worker.embed_pending().await.unwrap();
 
     let failed: Vec<State> = states(&pool).await;
     assert_eq!(failed.len(), 2);
@@ -160,10 +160,10 @@ async fn failure_is_stored_and_tried_again_only_when_asked(pool: PgPool) {
         assert!(reason.unwrap().contains("switched off"));
     }
     embedder.0.store(false, Ordering::SeqCst);
-    assert!(!worker.index_next().await.unwrap());
+    assert!(!worker.embed_next().await.unwrap());
 
     worker.retry_failed().await.unwrap();
-    worker.index_pending().await.unwrap();
+    worker.embed_pending().await.unwrap();
 
     assert_eq!(states(&pool).await, [ready("# One"), ready("# Two")]);
 }
@@ -172,10 +172,10 @@ async fn failure_is_stored_and_tried_again_only_when_asked(pool: PgPool) {
 async fn edit_while_embedding_leaves_no_stale_vector(pool: PgPool) {
     let node: Node = save_waiting(&pool, "Serviced").await;
     let (embedder, has_started, release): (Arc<HeldEmbedder>, Receiver<()>, Sender<()>) =
-        HeldEmbedder::indexing();
-    let worker: IndexWorker = IndexWorker::new(pool.clone(), embedder);
+        HeldEmbedder::holding_worker();
+    let worker: EmbeddingWorker = EmbeddingWorker::new(pool.clone(), embedder);
     let embedding: tokio::task::JoinHandle<Result<bool, sqlx::Error>> =
-        tokio::spawn(async move { worker.index_next().await });
+        tokio::spawn(async move { worker.embed_next().await });
     let _has_started: Receiver<()> = next_start(has_started).await;
 
     let edit: NodeEdit = NodeEdit::new(None, Some("Replaced".to_owned())).unwrap();
@@ -191,7 +191,7 @@ async fn edit_while_embedding_leaves_no_stale_vector(pool: PgPool) {
     embedding.await.unwrap().unwrap();
     assert_eq!(states(&pool).await, [waiting("Replaced")]);
 
-    index_with(&pool, Arc::new(WordEmbedder)).await;
+    embed_with(&pool, Arc::new(WordEmbedder)).await;
     let stored: Vector = sqlx::query_scalar("SELECT embedding FROM chunks")
         .fetch_one(&pool)
         .await
@@ -204,7 +204,7 @@ async fn edit_while_embedding_leaves_no_stale_vector(pool: PgPool) {
 async fn vector_with_invalid_numbers_is_stored_as_a_failure(pool: PgPool) {
     save_waiting(&pool, "Serviced").await;
 
-    index_with(&pool, Arc::new(NotANumberEmbedder)).await;
+    embed_with(&pool, Arc::new(NotANumberEmbedder)).await;
 
     let (_, is_ready, reason): State = states(&pool).await.remove(0);
     assert!(!is_ready);
@@ -219,7 +219,7 @@ async fn vector_the_database_refuses_does_not_block_the_next(pool: PgPool) {
         .await
         .unwrap();
 
-    index_with(&pool, Arc::new(WordEmbedder)).await;
+    embed_with(&pool, Arc::new(WordEmbedder)).await;
 
     for (_, is_ready, reason) in states(&pool).await {
         assert!(!is_ready);
@@ -231,15 +231,15 @@ async fn vector_the_database_refuses_does_not_block_the_next(pool: PgPool) {
 async fn second_worker_leaves_the_chunks_to_the_one_embedding(pool: PgPool) {
     save_waiting(&pool, "Serviced").await;
     let (embedder, has_started, release): (Arc<HeldEmbedder>, Receiver<()>, Sender<()>) =
-        HeldEmbedder::indexing();
-    let first: IndexWorker = IndexWorker::new(pool.clone(), embedder);
-    let second: IndexWorker = first.clone();
+        HeldEmbedder::holding_worker();
+    let first: EmbeddingWorker = EmbeddingWorker::new(pool.clone(), embedder);
+    let second: EmbeddingWorker = first.clone();
     let embedding: tokio::task::JoinHandle<Result<(), sqlx::Error>> =
-        tokio::spawn(async move { first.index_pending().await });
+        tokio::spawn(async move { first.embed_pending().await });
     let _has_started: Receiver<()> = next_start(has_started).await;
 
     // It would hang on the held embedder if it took the chunk too.
-    second.index_pending().await.unwrap();
+    second.embed_pending().await.unwrap();
 
     assert_eq!(states(&pool).await, [waiting("Serviced")]);
     release.send(()).unwrap();
@@ -250,9 +250,9 @@ async fn second_worker_leaves_the_chunks_to_the_one_embedding(pool: PgPool) {
 async fn running_worker_embeds_the_chunks_that_wait(pool: PgPool) {
     save_waiting(&pool, "# One\n\n# Two").await;
     let (embedder, has_started, release): (Arc<HeldEmbedder>, Receiver<()>, Sender<()>) =
-        HeldEmbedder::indexing();
+        HeldEmbedder::holding_worker();
 
-    tokio::spawn(IndexWorker::new(pool.clone(), embedder).run());
+    tokio::spawn(EmbeddingWorker::new(pool.clone(), embedder).run());
 
     // Starting on the second chunk shows that the first one is done with.
     let has_started: Receiver<()> = next_start(has_started).await;
@@ -270,9 +270,9 @@ async fn running_worker_embeds_the_chunks_that_wait(pool: PgPool) {
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn running_worker_embeds_what_is_saved_through_the_server(pool: PgPool) {
     let (embedder, has_started, release): (Arc<HeldEmbedder>, Receiver<()>, Sender<()>) =
-        HeldEmbedder::indexing();
+        HeldEmbedder::holding_worker();
     let server: ToolServer = ToolServer::new(pool, embedder);
-    tokio::spawn(server.index_worker().run());
+    tokio::spawn(server.embedding_worker().run());
     let client: Client = connect_to(server).await;
 
     call(&client, "create_node", json!({ "title": "a", "body": "b" })).await;

@@ -2,7 +2,7 @@
 
 pub mod chunks;
 pub mod edges;
-pub mod indexing;
+pub mod embedding_jobs;
 pub mod node_constants;
 pub mod node_gateway;
 pub mod node_model;

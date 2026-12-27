@@ -57,7 +57,7 @@ impl ToolServer {
             .update(target, edit, || -> bool { cancellation.is_cancelled() })
             .await;
         let saved: Json<SavedNodeOutput> = changed("update_node", result)?;
-        self.indexer.wake();
+        self.embedding_worker.wake();
         Ok(saved)
     }
 
@@ -112,7 +112,7 @@ impl ToolServer {
             })
             .await;
         let saved: Json<SavedNodeOutput> = changed("revert_node", result)?;
-        self.indexer.wake();
+        self.embedding_worker.wake();
         Ok(saved)
     }
 

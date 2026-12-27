@@ -21,7 +21,7 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgConnection, PgPool};
 use std::future::Future;
 use std::pin::Pin;
-use support::{WordEmbedder, index};
+use support::{WordEmbedder, embed};
 use uuid::Uuid;
 
 /// Refuses every document.
@@ -51,7 +51,7 @@ async fn save(pool: &PgPool, title: &str, body: &str) -> Node {
         .create(node, || -> bool { false })
         .await
         .unwrap();
-    index(pool).await;
+    embed(pool).await;
     saved
 }
 

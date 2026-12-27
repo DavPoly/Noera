@@ -38,7 +38,7 @@ enum RequiredState {
 /// Every change names the revision it was made from and keeps the version it replaces.
 /// Nothing is saved when it fails, or when `is_cancelled` says before the check or
 /// after the writes that the caller gave up. Rewritten chunks are embedded later by the
-/// [`IndexWorker`](crate::graph::indexing::index_worker::IndexWorker).
+/// [`EmbeddingWorker`](crate::graph::embedding_jobs::embedding_worker::EmbeddingWorker).
 #[derive(Clone)]
 pub struct VersionService {
     pool: PgPool,

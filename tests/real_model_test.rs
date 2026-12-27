@@ -21,7 +21,7 @@ use noera::retrieval::embedding::gemma_embedder::GemmaEmbedder;
 use noera::retrieval::search::search_model::{SearchHit, SearchRequest};
 use noera::retrieval::search::search_service::SearchService;
 use sqlx::PgPool;
-use support::index_with;
+use support::embed_with;
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 #[ignore = "downloads and runs the 1.5 GB model"]
@@ -43,7 +43,7 @@ async fn question_about_heating_finds_the_boiler_note(pool: PgPool) {
             NewNode::new("note".to_owned(), title.to_owned(), body.to_owned()).unwrap();
         nodes.create(node, || -> bool { false }).await.unwrap();
     }
-    index_with(&pool, embedder.clone()).await;
+    embed_with(&pool, embedder.clone()).await;
     let request: SearchRequest =
         SearchRequest::new("When was the heating last checked?".to_owned(), 5).unwrap();
 

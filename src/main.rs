@@ -74,7 +74,7 @@ async fn serve() -> Result<(), Box<dyn Error>> {
         .map_err(|error: sqlx::Error| -> String { describe_database_error(&error) })?;
     let server: ToolServer = ToolServer::new(pool, Arc::new(GemmaEmbedder::default()));
     // Not waited for: it starts on what an earlier run left behind.
-    tokio::spawn(server.index_worker().run());
+    tokio::spawn(server.embedding_worker().run());
     let running: RunningService<RoleServer, ToolServer> =
         server.serve(rmcp::transport::stdio()).await.map_err(
             |error: ServerInitializeError| -> &'static str { describe_handshake_error(&error) },

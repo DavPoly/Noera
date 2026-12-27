@@ -6,10 +6,11 @@ Read the node with `get_node` first. Input: `id`, `expected_revision` (the revis
 at least one of `title` (1 to 200 characters, not blank) and `body` (0 to 20000 characters, at \
 most 100 chunks); a value you give replaces the old one whole, and one you leave out stays. \
 Returns `id`, `type`, `title` and the new `revision`. The old version is kept and can be read with \
-`get_history` or brought back with `revert_node`. The new text is indexed in the background; until \
-then `search` does not find the node. Fails without saving anything when the node is at another \
-revision (read it again), is deleted (use `restore_node` first) or does not exist, a limit is \
-broken, the text has too many tokens for the model or the database is unreachable. Example: \
+`get_history` or brought back with `revert_node`. The new text is embedded in the background; \
+until then `search` does not find the node. Fails without saving anything when the node is at \
+another revision (read it again), is deleted (use `restore_node` first) or does not exist, a \
+limit is broken, the text has too many tokens for the model or the database is unreachable. \
+Example: \
 {\"id\": \"3f2b8c1e-5d4a-4b7e-9c1f-0a2b3c4d5e6f\", \"expected_revision\": 1, \"body\": \"The \
 boiler was serviced in April.\"}";
 
@@ -34,10 +35,10 @@ Example: {\"id\": \"3f2b8c1e-5d4a-4b7e-9c1f-0a2b3c4d5e6f\", \"expected_revision\
 pub const REVERT_NODE_DESCRIPTION: &str = "Bring back the title and body a node had at an earlier \
 revision, saved as a new revision; no version is lost. Look up the revision with `get_history`. \
 Input: `id`, `revision` (the earlier one to bring back) and `expected_revision` (the current one). \
-Returns `id`, `type`, `title` and the new `revision`. The text is indexed in the background; until \
-then `search` does not find the node. Fails without saving anything when the node is at another \
-revision than expected, is deleted (use `restore_node` first) or does not exist, has no such \
-earlier revision, or the database is unreachable. Example: {\"id\": \
+Returns `id`, `type`, `title` and the new `revision`. The text is embedded in the background; \
+until then `search` does not find the node. Fails without saving anything when the node is at \
+another revision than expected, is deleted (use `restore_node` first) or does not exist, has \
+no such earlier revision, or the database is unreachable. Example: {\"id\": \
 \"3f2b8c1e-5d4a-4b7e-9c1f-0a2b3c4d5e6f\", \"revision\": 1, \"expected_revision\": 3}";
 
 /// Description of `get_history`.
