@@ -3,8 +3,7 @@
 use std::sync::Arc;
 
 use pgvector::Vector;
-use sqlx::pool::PoolConnection;
-use sqlx::{PgConnection, PgPool, Postgres};
+use sqlx::PgConnection;
 
 use super::search_gateway;
 use super::search_model::{SearchHit, SearchRequest};
@@ -14,27 +13,14 @@ use crate::retrieval::embedding::embedder::{Embedder, run_blocking};
 /// Search by meaning.
 #[derive(Clone)]
 pub struct SearchService {
-    pool: PgPool,
     embedder: Arc<dyn Embedder>,
 }
 
 impl SearchService {
-    /// Creates the service over a database and an embedding model.
+    /// Creates the service over an embedding model.
     #[must_use]
-    pub fn new(pool: PgPool, embedder: Arc<dyn Embedder>) -> Self {
-        Self { pool, embedder }
-    }
-
-    /// Embeds the query and returns the closest chunks, best first.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Error::Embedding`] or [`Error::Database`].
-    pub async fn search(&self, request: SearchRequest) -> Result<Vec<SearchHit>, Error> {
-        let embedding: Vector = self.embed_query(&request).await?;
-        let mut connection: PoolConnection<Postgres> = self.pool.acquire().await?;
-        self.nearest(&mut connection, embedding, request.limit())
-            .await
+    pub fn new(embedder: Arc<dyn Embedder>) -> Self {
+        Self { embedder }
     }
 
     /// The vector of a query, to be given to [`nearest`](Self::nearest).

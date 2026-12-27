@@ -28,7 +28,7 @@ impl SearchContextService {
     /// Creates the service over a database and an embedding model.
     #[must_use]
     pub fn new(pool: PgPool, embedder: Arc<dyn Embedder>) -> Self {
-        let search: SearchService = SearchService::new(pool.clone(), Arc::clone(&embedder));
+        let search: SearchService = SearchService::new(Arc::clone(&embedder));
         Self {
             pool,
             embedder,

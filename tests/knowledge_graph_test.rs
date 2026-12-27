@@ -12,9 +12,9 @@ use noera::graph::node_model::{ListRequest, NewNode, Node, NodeList};
 use noera::graph::node_service::NodeService;
 use noera::graph::node_types::type_model::NewNodeType;
 use noera::graph::node_types::type_service::TypeService;
+use noera::graph::search_context::context_service::SearchContextService;
 use noera::retrieval::embedding::embedder::Embedder;
 use noera::retrieval::search::search_model::{SearchHit, SearchRequest};
-use noera::retrieval::search::search_service::SearchService;
 use pgvector::Vector;
 use sqlx::pool::PoolConnectionMetadata;
 use sqlx::postgres::PgPoolOptions;
@@ -57,10 +57,11 @@ async fn save(pool: &PgPool, title: &str, body: &str) -> Node {
 
 async fn search(pool: &PgPool, query: &str, limit: u32) -> Vec<SearchHit> {
     let request: SearchRequest = SearchRequest::new(query.to_owned(), limit).unwrap();
-    SearchService::new(pool.clone(), Arc::new(WordEmbedder))
+    SearchContextService::new(pool.clone(), Arc::new(WordEmbedder))
         .search(request)
         .await
         .unwrap()
+        .hits
 }
 
 async fn row_count(pool: &PgPool) -> i64 {

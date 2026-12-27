@@ -14,13 +14,13 @@ use noera::common::errors::EmbeddingError;
 use noera::graph::embedding_jobs::embedding_worker::EmbeddingWorker;
 use noera::graph::node_model::{NewNode, Node};
 use noera::graph::node_service::NodeService;
+use noera::graph::search_context::context_service::SearchContextService;
 use noera::graph::versioning::version_model::{NodeEdit, Target};
 use noera::graph::versioning::version_service::VersionService;
 use noera::mcp::tool_server::ToolServer;
 use noera::retrieval::embedding::embedder::Embedder;
 use noera::retrieval::embedding::embedding_constants::EMBEDDING_DIMENSIONS;
 use noera::retrieval::search::search_model::{SearchHit, SearchRequest};
-use noera::retrieval::search::search_service::SearchService;
 use pgvector::Vector;
 use serde_json::json;
 use sqlx::PgPool;
@@ -76,10 +76,11 @@ async fn states(pool: &PgPool) -> Vec<State> {
 
 async fn found(pool: &PgPool, query: &str) -> Vec<String> {
     let request: SearchRequest = SearchRequest::new(query.to_owned(), 5).unwrap();
-    SearchService::new(pool.clone(), Arc::new(WordEmbedder))
+    SearchContextService::new(pool.clone(), Arc::new(WordEmbedder))
         .search(request)
         .await
         .unwrap()
+        .hits
         .into_iter()
         .map(|hit: SearchHit| -> String { hit.chunk })
         .collect()
