@@ -7,7 +7,7 @@ pub mod mcp_client;
 use std::sync::Arc;
 
 use noera::common::errors::EmbeddingError;
-use noera::graph::indexing::index_worker::IndexWorker;
+use noera::graph::embedding_jobs::embedding_worker::EmbeddingWorker;
 use noera::retrieval::embedding::embedder::Embedder;
 use sqlx::PgPool;
 
@@ -33,16 +33,16 @@ impl Embedder for WordEmbedder {
 /// Gives every waiting chunk its vector, as the server's worker would.
 // Not every test crate uses every helper.
 #[allow(dead_code)]
-pub async fn index(pool: &PgPool) {
-    index_with(pool, Arc::new(WordEmbedder)).await;
+pub async fn embed(pool: &PgPool) {
+    embed_with(pool, Arc::new(WordEmbedder)).await;
 }
 
 /// Runs the worker with this embedder over every waiting chunk.
 // Not every test crate uses every helper.
 #[allow(dead_code)]
-pub async fn index_with(pool: &PgPool, embedder: Arc<dyn Embedder>) {
-    IndexWorker::new(pool.clone(), embedder)
-        .index_pending()
+pub async fn embed_with(pool: &PgPool, embedder: Arc<dyn Embedder>) {
+    EmbeddingWorker::new(pool.clone(), embedder)
+        .embed_pending()
         .await
         .unwrap();
 }

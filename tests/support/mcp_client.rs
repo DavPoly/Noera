@@ -32,12 +32,13 @@ pub struct HeldEmbedder {
 impl HeldEmbedder {
     /// Holds a save while it checks: the embedder, the signal that it is checking and the
     /// handle that releases it.
-    pub fn new() -> (Arc<Self>, mpsc::Receiver<()>, mpsc::Sender<()>) {
+    pub fn holding_save() -> (Arc<Self>, mpsc::Receiver<()>, mpsc::Sender<()>) {
         Self::holding(Held::Check)
     }
 
-    /// Holds the worker while it embeds, instead of the save.
-    pub fn indexing() -> (Arc<Self>, mpsc::Receiver<()>, mpsc::Sender<()>) {
+    /// Holds the worker while it embeds: the embedder, the signal that it is embedding and the
+    /// handle that releases it.
+    pub fn holding_worker() -> (Arc<Self>, mpsc::Receiver<()>, mpsc::Sender<()>) {
         Self::holding(Held::Embedding)
     }
 

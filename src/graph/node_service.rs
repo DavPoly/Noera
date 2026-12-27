@@ -30,7 +30,7 @@ impl NodeService {
 
     /// Splits a node and checks its chunks, then saves them in one transaction. The
     /// chunks are embedded later by the
-    /// [`IndexWorker`](super::indexing::index_worker::IndexWorker).
+    /// [`EmbeddingWorker`](super::embedding_jobs::embedding_worker::EmbeddingWorker).
     ///
     /// Nothing is saved when the check fails, or when `is_cancelled` says before the check
     /// or after the writes that the caller gave up.

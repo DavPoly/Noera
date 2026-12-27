@@ -18,7 +18,7 @@ use rmcp::object;
 use rmcp::service::{PeerRequestOptions, RequestHandle, RoleClient};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use support::index;
+use support::embed;
 use support::mcp_client::{Client, HeldEmbedder, call, connect, connect_with, error_text, output};
 use tokio::task::JoinHandle;
 
@@ -27,8 +27,8 @@ async fn create(client: &Client, title: &str, body: &str) -> Value {
     output(call(client, "create_node", note).await)["id"].clone()
 }
 
-async fn found_ids(pool: &PgPool, client: &Client, query: &str) -> Vec<Value> {
-    index(pool).await;
+async fn embed_and_find_ids(pool: &PgPool, client: &Client, query: &str) -> Vec<Value> {
+    embed(pool).await;
     let found: Value = output(call(client, "search", json!({ "query": query })).await);
     let results: &Vec<Value> = found["results"].as_array().unwrap();
     results
@@ -55,7 +55,7 @@ async fn update_replaces_what_is_given_and_what_search_finds(pool: PgPool) {
         (&node["title"], &node["body"]),
         (&"Boiler".into(), &"Replaced by a heatpump".into())
     );
-    index(&pool).await;
+    embed(&pool).await;
     let found: Value = output(call(&client, "search", json!({ "query": "heatpump" })).await);
     assert_eq!(found["results"][0]["chunk"], "Replaced by a heatpump");
     assert_eq!(found["results"].as_array().unwrap().len(), 1);
@@ -107,7 +107,11 @@ async fn deleted_note_leaves_search_until_restored(pool: PgPool) {
     );
 
     assert_eq!(deleted["revision"], 2);
-    assert!(found_ids(&pool, &client, "boiler").await.is_empty());
+    assert!(
+        embed_and_find_ids(&pool, &client, "boiler")
+            .await
+            .is_empty()
+    );
     assert_ne!(read(&client, &id).await["deleted_at"], Value::Null);
     let repeated: Value = json!({ "id": id, "expected_revision": 2 });
     let message: String = error_text(&call(&client, "delete_node", repeated).await);
@@ -132,7 +136,7 @@ async fn deleted_note_leaves_search_until_restored(pool: PgPool) {
         3
     );
     assert_eq!(
-        found_ids(&pool, &client, "boiler").await,
+        embed_and_find_ids(&pool, &client, "boiler").await,
         std::slice::from_ref(&id)
     );
     let again: Value = json!({ "id": id, "expected_revision": 3 });
@@ -154,7 +158,7 @@ async fn revert_brings_back_earlier_text_for_search(pool: PgPool) {
         (&reverted["title"], &reverted["revision"]),
         (&"Cake".into(), &3.into())
     );
-    index(&pool).await;
+    embed(&pool).await;
     let found: Value = output(call(&client, "search", json!({ "query": "lemon" })).await);
     assert_eq!(found["results"][0]["chunk"], "Lemon");
     for revision in [3, 9] {
@@ -320,7 +324,7 @@ async fn change_that_lands_while_another_is_checked_wins(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
     let id: Value = create(&client, "Cake", "Lemon").await;
     let (embedder, has_started, release): (Arc<HeldEmbedder>, Receiver<()>, Sender<()>) =
-        HeldEmbedder::new();
+        HeldEmbedder::holding_save();
     let slow: Client = connect_with(pool, embedder).await;
     let arguments: JsonObject =
         object!({ "id": id.clone(), "expected_revision": 1, "body": "Slow" });
@@ -348,7 +352,7 @@ async fn delete_that_lands_while_an_update_is_checked_wins(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
     let id: Value = create(&client, "Cake", "Lemon").await;
     let (embedder, has_started, release): (Arc<HeldEmbedder>, Receiver<()>, Sender<()>) =
-        HeldEmbedder::new();
+        HeldEmbedder::holding_save();
     let slow: Client = connect_with(pool, embedder).await;
     let arguments: JsonObject =
         object!({ "id": id.clone(), "expected_revision": 1, "body": "Slow" });
@@ -378,7 +382,7 @@ async fn cancelled_update_is_not_stored(pool: PgPool) {
     let id: Value = create(&client, "Cake", "Lemon").await;
     let before: Value = read(&client, &id).await;
     let (embedder, has_started, release): (Arc<HeldEmbedder>, Receiver<()>, Sender<()>) =
-        HeldEmbedder::new();
+        HeldEmbedder::holding_save();
     let slow: Client = connect_with(pool, embedder).await;
     let arguments: JsonObject =
         object!({ "id": id.clone(), "expected_revision": 1, "body": "Apple" });

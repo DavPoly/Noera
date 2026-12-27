@@ -16,7 +16,7 @@ use noera::graph::versioning::version_model::{NodeEdit, Target};
 use noera::graph::versioning::version_service::VersionService;
 use noera::retrieval::embedding::embedder::Embedder;
 use sqlx::PgPool;
-use support::{WordEmbedder, index_with};
+use support::{WordEmbedder, embed_with};
 use uuid::Uuid;
 
 /// Ordinal, heading path and content.
@@ -91,7 +91,7 @@ async fn markdown_note_is_saved_as_chunks_under_their_headings(pool: PgPool) {
     let embedder: Arc<RecordingEmbedder> = Arc::default();
 
     let node: Node = save(&pool, embedder.clone(), TRIP).await;
-    index_with(&pool, embedder.clone()).await;
+    embed_with(&pool, embedder.clone()).await;
 
     assert_eq!(chunks(&pool, node.id).await, trip_chunks());
     let titles: Vec<String> = embedder
@@ -111,7 +111,7 @@ async fn long_headings_and_indentation_are_capped_only_in_what_is_embedded(pool:
     let body: String = format!("# {}\n\n## Food\n\n{indented}", "h".repeat(1000));
 
     let node: Node = save(&pool, embedder.clone(), &body).await;
-    index_with(&pool, embedder.clone()).await;
+    embed_with(&pool, embedder.clone()).await;
 
     for (title, text) in embedder.0.lock().unwrap().iter() {
         assert!(title.chars().count() <= "Japan".len() + MAX_HEADING_PATH_CHARS);

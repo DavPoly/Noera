@@ -17,7 +17,7 @@ use rmcp::object;
 use rmcp::service::{PeerRequestOptions, RequestHandle, RoleClient};
 use serde_json::Value;
 use sqlx::PgPool;
-use support::index;
+use support::embed;
 use support::mcp_client::{Client, HeldEmbedder, call, connect, connect_with, output};
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
@@ -27,7 +27,7 @@ async fn saved_note_is_found_and_read(pool: PgPool) {
         object!({ "title": "Boiler", "body": "The boiler was serviced in March" });
 
     let created: Value = output(call(&client, "create_node", note.into()).await);
-    index(&pool).await;
+    embed(&pool).await;
     let found: Value = output(call(&client, "search", object!({ "query": "boiler" }).into()).await);
     let read: Value = output(
         call(
@@ -128,7 +128,7 @@ async fn every_tool_publishes_a_description_and_schemas(pool: PgPool) {
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn cancelled_save_is_not_stored(pool: PgPool) {
     let (embedder, has_started, release): (Arc<HeldEmbedder>, Receiver<()>, Sender<()>) =
-        HeldEmbedder::new();
+        HeldEmbedder::holding_save();
     let client: Client = connect_with(pool.clone(), embedder).await;
     let arguments: JsonObject = object!({ "title": "Boiler", "body": "Serviced" });
     let request: ClientRequest = ClientRequest::CallToolRequest(CallToolRequest::new(

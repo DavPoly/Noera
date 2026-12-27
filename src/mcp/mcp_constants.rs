@@ -23,7 +23,7 @@ Markdown if it has sections) and optionally `type` (default \"note\"; `list_type
 shows the types and `define_type` adds one). Returns the new node's `id`, `type`, `title` and \
 `revision`. Every call saves a new node, even when an identical one exists, so do not retry a call \
 that succeeded. A long body is split into chunks at its headings, so that `search` can find each \
-part (at most 100 chunks). The note is saved at once and indexed in the background, so `search` \
+part (at most 100 chunks). The note is saved at once and embedded in the background, so `search` \
 finds it a little later: seconds, or minutes for a very long body. Fails without saving anything \
 when a limit is broken, the text has too many tokens for the model (possible with unusual \
 symbols), the type is unknown or the database is unreachable. Example: {\"title\": \"Boiler \

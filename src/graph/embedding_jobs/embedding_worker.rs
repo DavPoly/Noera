@@ -8,8 +8,8 @@ use sqlx::pool::PoolConnection;
 use sqlx::{PgPool, Postgres};
 use tokio::sync::Notify;
 
-use super::index_constants::{DATA_ERROR_CLASSES, DATABASE_RETRY_DELAY, IDLE_POLL_INTERVAL};
-use super::index_gateway::{self, PendingChunk};
+use super::worker_constants::{DATA_ERROR_CLASSES, DATABASE_RETRY_DELAY, IDLE_POLL_INTERVAL};
+use super::worker_gateway::{self, PendingChunk};
 use crate::common::errors::{EmbeddingError, describe_database_error};
 use crate::graph::chunks::chunk_service::embedded_document;
 use crate::retrieval::embedding::embedder::{Embedder, run_blocking};
@@ -18,26 +18,26 @@ use crate::retrieval::embedding::embedding_constants::EMBEDDING_DIMENSIONS;
 /// Embeds the chunks that have no vector, or one made by another model. Clones share their
 /// wake-up call.
 #[derive(Clone)]
-pub struct IndexWorker {
+pub struct EmbeddingWorker {
     pool: PgPool,
     embedder: Arc<dyn Embedder>,
-    saved: Arc<Notify>,
+    chunks_waiting: Arc<Notify>,
 }
 
-impl IndexWorker {
+impl EmbeddingWorker {
     /// Creates a worker over a database and an embedding model.
     #[must_use]
     pub fn new(pool: PgPool, embedder: Arc<dyn Embedder>) -> Self {
         Self {
             pool,
             embedder,
-            saved: Arc::default(),
+            chunks_waiting: Arc::default(),
         }
     }
 
     /// Says that chunks may be waiting. A call made while the worker is busy is kept.
     pub fn wake(&self) {
-        self.saved.notify_one();
+        self.chunks_waiting.notify_one();
     }
 
     /// Retries what failed before, then embeds waiting chunks for as long as it runs.
@@ -48,12 +48,12 @@ impl IndexWorker {
             pause(&error).await;
         }
         loop {
-            if let Err(error) = self.index_pending().await {
+            if let Err(error) = self.embed_pending().await {
                 pause(&error).await;
                 continue;
             }
             // Running out of time is the usual way to get to the next look.
-            tokio::time::timeout(IDLE_POLL_INTERVAL, self.saved.notified())
+            tokio::time::timeout(IDLE_POLL_INTERVAL, self.chunks_waiting.notified())
                 .await
                 .ok();
         }
@@ -65,7 +65,7 @@ impl IndexWorker {
     ///
     /// Returns an error when the update fails.
     pub async fn retry_failed(&self) -> Result<(), sqlx::Error> {
-        index_gateway::clear_failures(&self.pool).await
+        worker_gateway::clear_failures(&self.pool).await
     }
 
     /// Embeds waiting chunks until none is left. Returns at once, with chunks still waiting,
@@ -74,26 +74,26 @@ impl IndexWorker {
     /// # Errors
     ///
     /// Returns an error when a query fails.
-    pub async fn index_pending(&self) -> Result<(), sqlx::Error> {
+    pub async fn embed_pending(&self) -> Result<(), sqlx::Error> {
         let Some(lock): Option<PoolConnection<Postgres>> =
-            index_gateway::try_lock(&self.pool).await?
+            worker_gateway::try_lock(&self.pool).await?
         else {
             return Ok(());
         };
-        while self.index_next().await? {}
-        index_gateway::unlock(lock).await
+        while self.embed_next().await? {}
+        worker_gateway::unlock(lock).await
     }
 
     /// Embeds one waiting chunk and stores its vector, or why there is none. Returns
-    /// whether there was a chunk. It does not take the lock of [`Self::index_pending`].
+    /// whether there was a chunk. It does not take the lock of [`Self::embed_pending`].
     ///
     /// # Errors
     ///
     /// Returns an error when a query fails.
-    pub async fn index_next(&self) -> Result<bool, sqlx::Error> {
+    pub async fn embed_next(&self) -> Result<bool, sqlx::Error> {
         let model: &str = self.embedder.model_name();
         let Some(chunk): Option<PendingChunk> =
-            index_gateway::next_pending(&self.pool, model).await?
+            worker_gateway::next_pending(&self.pool, model).await?
         else {
             return Ok(false);
         };
@@ -108,7 +108,7 @@ impl IndexWorker {
     /// Stores a vector, or why the database refuses it. Other errors are returned.
     async fn store(&self, chunk: &PendingChunk, vector: Vector) -> Result<(), sqlx::Error> {
         let model: &str = self.embedder.model_name();
-        match index_gateway::store_vector(&self.pool, chunk.id, vector, model).await {
+        match worker_gateway::store_vector(&self.pool, chunk.id, vector, model).await {
             Err(error) if is_data_error(&error) => {
                 let reason: String = format!(
                     "the database refused the vector ({})",
@@ -121,9 +121,9 @@ impl IndexWorker {
     }
 
     async fn record_failure(&self, chunk: &PendingChunk, reason: &str) -> Result<(), sqlx::Error> {
-        tracing::error!(node_id = %chunk.node_id, %reason, "indexing failed");
+        tracing::error!(node_id = %chunk.node_id, %reason, "embedding failed");
         let model: &str = self.embedder.model_name();
-        index_gateway::store_failure(&self.pool, chunk.id, reason, model).await
+        worker_gateway::store_failure(&self.pool, chunk.id, reason, model).await
     }
 
     async fn embed(&self, chunk: &PendingChunk) -> Result<Vector, EmbeddingError> {
@@ -170,6 +170,6 @@ fn is_data_error(error: &sqlx::Error) -> bool {
 
 async fn pause(error: &sqlx::Error) {
     let message: String = describe_database_error(error);
-    tracing::error!(%message, "indexing paused");
+    tracing::error!(%message, "embedding paused");
     tokio::time::sleep(DATABASE_RETRY_DELAY).await;
 }
