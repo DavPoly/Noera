@@ -23,6 +23,12 @@ impl SearchService {
         Self { embedder }
     }
 
+    /// The name of the model that queries are embedded with.
+    #[must_use]
+    pub fn model_name(&self) -> &str {
+        self.embedder.model_name()
+    }
+
     /// The vector of a query, to be given to [`nearest`](Self::nearest).
     ///
     /// # Errors

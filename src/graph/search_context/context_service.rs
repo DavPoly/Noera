@@ -16,11 +16,11 @@ use crate::retrieval::embedding::embedder::Embedder;
 use crate::retrieval::search::search_model::{SearchHit, SearchRequest};
 use crate::retrieval::search::search_service::SearchService;
 
-/// Search by meaning over the notes of the graph.
+/// Search by meaning over the notes of the graph, which also returns the related chunks that
+/// are not embedded and the notes that are not fully embedded.
 #[derive(Clone)]
 pub struct SearchContextService {
     pool: PgPool,
-    embedder: Arc<dyn Embedder>,
     search: SearchService,
 }
 
@@ -28,11 +28,9 @@ impl SearchContextService {
     /// Creates the service over a database and an embedding model.
     #[must_use]
     pub fn new(pool: PgPool, embedder: Arc<dyn Embedder>) -> Self {
-        let search: SearchService = SearchService::new(Arc::clone(&embedder));
         Self {
             pool,
-            embedder,
-            search,
+            search: SearchService::new(embedder),
         }
     }
 
@@ -52,7 +50,7 @@ impl SearchContextService {
             .search
             .nearest(&mut snapshot, embedding, request.limit())
             .await?;
-        let model: &str = self.embedder.model_name();
+        let model: &str = self.search.model_name();
         let result_ids: Vec<Uuid> = hits
             .iter()
             .map(|hit: &SearchHit| -> Uuid { hit.node_id })

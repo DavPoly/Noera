@@ -43,21 +43,20 @@ or the database is unreachable. Example: {\"id\": \"3f2b8c1e-5d4a-4b7e-9c1f-0a2b
 
 /// Description of `search`.
 pub const SEARCH_DESCRIPTION: &str = "Find saved nodes by meaning, not exact words: a question \
-about \"heating\" can find a note about a boiler. Ask in a full sentence or a short phrase, in \
-any language. Input: `query` (1 to 2000 characters, not blank) and optionally `limit` (1 to 20, \
+about \"heating\" can find a note about a boiler. Ask in a full sentence or a short phrase, in any \
+language. Input: `query` (1 to 2000 characters, not blank) and optionally `limit` (1 to 20, \
 default 5). Returns `results`, best first, each with `node_id`, `type`, `title`, `chunk` and \
-`score` (cosine similarity, at most 1; higher is closer). A long node has several chunks and \
-can appear more than once. `related_unembedded_chunks` holds at most 20 chunks not embedded \
-yet, of the result notes or notes connected to them, each with `node_id`, `title`, \
-`heading_path`, `content` and `related_by` (`same_note` or `linked_note`); they were not \
-compared with the query, so judge their relevance. `not_fully_embedded` lists live notes not fully \
-searchable yet: `notes` (at most 10, each with only `id`, `title`, `state` and `reason`, no note \
-text) and `total`; warn the user about `failed` ones. Text of related unembedded chunks is in \
-`related_unembedded_chunks`; `get_node` gives a note's full text. The nearest chunks are returned \
-even when none is relevant, so judge each result. An empty list means there is nothing to search: \
-nothing is saved yet, or every node \
-is deleted or not embedded yet. Deleted nodes are never returned. Changes \
-nothing. Example: {\"query\": \"When was the heating last checked?\", \"limit\": 3}";
+`score` (cosine similarity, at most 1; higher is closer). A long node has several chunks and can \
+appear more than once. `related_unembedded_chunks` holds at most 20 chunks not embedded yet, of \
+the result notes or notes connected to them, each with `node_id`, `title`, `heading_path`, \
+`content` and `related_by` (`same_note` or `linked_note`); they were not compared with the query, \
+so judge their relevance. `not_fully_embedded` lists live notes not fully searchable yet: `notes` \
+(at most 10, each with only `id`, `title`, `state` and `reason`, no note text) and `total`; warn \
+the user about `failed` ones. Text of related unembedded chunks is in `related_unembedded_chunks`; \
+`get_node` gives a note's full text. The nearest chunks are returned even when none is relevant, \
+so judge each result. An empty list means there is nothing to search: nothing is saved yet, or \
+every node is deleted or not embedded yet. Deleted nodes are never returned. Changes nothing. \
+Example: {\"query\": \"When was the heating last checked?\", \"limit\": 3}";
 
 #[cfg(test)]
 mod tests {

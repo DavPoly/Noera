@@ -8,7 +8,7 @@ use noera::retrieval::embedding::embedder::Embedder;
 use rmcp::ServiceExt;
 use rmcp::model::{CallToolRequestParams, CallToolResult};
 use rmcp::service::{RoleClient, RunningService};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use tokio::io::DuplexStream;
 
@@ -114,4 +114,21 @@ pub fn output(result: CallToolResult) -> Value {
 pub fn error_text(result: &CallToolResult) -> String {
     assert_eq!(result.is_error, Some(true));
     result.content[0].as_text().unwrap().text.clone()
+}
+
+/// Saves a note and returns the answer.
+pub async fn create(client: &Client, title: &str, body: &str) -> Value {
+    let note: Value = json!({ "title": title, "body": body });
+    output(call(client, "create_node", note).await)
+}
+
+/// Connects two notes by their ids.
+pub async fn link(client: &Client, from: &Value, to: &Value) {
+    let edge: Value = json!({ "from": from, "to": to, "relation": "cites" });
+    output(call(client, "connect", edge).await);
+}
+
+/// The answer to a search for "boiler".
+pub async fn search(client: &Client) -> Value {
+    output(call(client, "search", json!({ "query": "boiler" })).await)
 }
