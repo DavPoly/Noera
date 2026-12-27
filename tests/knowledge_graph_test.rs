@@ -162,7 +162,7 @@ async fn failed_embedding_saves_nothing(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn failed_passage_insert_rolls_back_the_node(pool: PgPool) {
+async fn failed_chunk_insert_rolls_back_the_node(pool: PgPool) {
     let node: NewNode = NewNode::new("note".to_owned(), "Cake".to_owned(), String::new()).unwrap();
     // The column only takes vectors of 768 numbers.
     let service: NodeService =
@@ -175,7 +175,7 @@ async fn failed_passage_insert_rolls_back_the_node(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn search_ranks_the_closest_passage_first_up_to_the_limit(pool: PgPool) {
+async fn search_ranks_the_closest_chunk_first_up_to_the_limit(pool: PgPool) {
     save(&pool, "Cake", "Lemon cake needs three eggs").await;
     let boiler: Node = save(&pool, "Boiler", "The boiler was serviced").await;
     save(&pool, "Bike", "New brake pad before the trip").await;
@@ -184,7 +184,7 @@ async fn search_ranks_the_closest_passage_first_up_to_the_limit(pool: PgPool) {
 
     assert_eq!(hits.len(), 2);
     assert_eq!(
-        (hits[0].node_id, hits[0].passage.as_str()),
+        (hits[0].node_id, hits[0].chunk.as_str()),
         (boiler.id, boiler.body.as_str())
     );
     assert!(hits[0].score > hits[1].score);
@@ -258,7 +258,7 @@ async fn database_error_description_leaves_out_stored_text(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn search_finds_a_note_saved_before_passages(pool: PgPool) {
+async fn search_finds_a_note_saved_before_chunking(pool: PgPool) {
     noera::common::database::MIGRATOR
         .run_to(3, &pool)
         .await

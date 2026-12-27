@@ -4,7 +4,7 @@
 pub const UPDATE_NODE_DESCRIPTION: &str = "Change the title, the body or both of a saved node. \
 Read the node with `get_node` first. Input: `id`, `expected_revision` (the revision you read) and \
 at least one of `title` (1 to 200 characters, not blank) and `body` (0 to 20000 characters, at \
-most 100 passages); a value you give replaces the old one whole, and one you leave out stays. \
+most 100 chunks); a value you give replaces the old one whole, and one you leave out stays. \
 Returns `id`, `type`, `title` and the new `revision`. The old version is kept and can be read \
 with `get_history` or brought back with `revert_node`. Saving can take from a few seconds to a \
 few minutes for a very long body. Fails without saving anything when the node is at another \

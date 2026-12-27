@@ -38,13 +38,13 @@ pub enum EmbeddingError {
         /// Largest allowed number of tokens.
         max: usize,
     },
-    /// One passage of a note has more tokens than the model is given.
+    /// One chunk of a note has more tokens than the model is given.
     #[error(
-        "one passage of the note is too dense for the embedding model ({tokens} tokens, at \
+        "one chunk of the note is too dense for the embedding model ({tokens} tokens, at \
          most {max}); shorten that part"
     )]
-    PassageTooLong {
-        /// Tokens in the passage with its title and headings.
+    ChunkTooLong {
+        /// Tokens in the chunk with its title and headings.
         tokens: usize,
         /// Largest allowed number of tokens.
         max: usize,
@@ -110,11 +110,11 @@ pub enum Error {
     #[error(transparent)]
     Validation(#[from] ValidationError),
     /// A note with so many headings that embedding it would take too long.
-    #[error("the note would be split into {count} passages, at most {max}; use fewer headings")]
-    TooManyPassages {
-        /// Passages the note would have.
+    #[error("the note would be split into {count} chunks, at most {max}; use fewer headings")]
+    TooManyChunks {
+        /// Chunks the note would have.
         count: usize,
-        /// Largest allowed number of passages.
+        /// Largest allowed number of chunks.
         max: usize,
     },
     /// The node type does not exist.

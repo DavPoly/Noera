@@ -5,11 +5,11 @@ use std::sync::Arc;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
+use super::chunks::chunk_service::{self, EmbeddedChunk};
 use super::node_gateway;
 use super::node_model::{ListRequest, NewNode, Node, NodeList, NodeSummary};
 use super::node_types::type_gateway;
 use super::node_types::type_model::NodeType;
-use super::passages::passage_service::{self, EmbeddedPassage};
 use crate::common::errors::Error;
 use crate::retrieval::embedding::embedder::Embedder;
 
@@ -27,10 +27,10 @@ impl NodeService {
         Self { pool, embedder }
     }
 
-    /// Splits and embeds a node, then saves the node and its passages in one transaction.
+    /// Splits and embeds a node, then saves the node and its chunks in one transaction.
     ///
     /// Nothing is saved when an embedding fails, or when `is_cancelled` says between two
-    /// passages or after the writes that the caller gave up.
+    /// chunks or after the writes that the caller gave up.
     ///
     /// # Errors
     ///
@@ -42,7 +42,7 @@ impl NodeService {
         mut is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<Node, Error> {
         self.check_type(node.node_type()).await?;
-        let passages: Vec<EmbeddedPassage> = passage_service::embed_passages(
+        let chunks: Vec<EmbeddedChunk> = chunk_service::embed_chunks(
             &self.embedder,
             node.title(),
             node.body(),
@@ -53,7 +53,7 @@ impl NodeService {
         let mut transaction: Transaction<Postgres> = self.pool.begin().await?;
         let saved: Node = node_gateway::insert_node(&mut transaction, &node).await?;
         let model: &str = self.embedder.model_name();
-        passage_service::replace_passages(&mut transaction, saved.id, passages, model).await?;
+        chunk_service::replace_chunks(&mut transaction, saved.id, chunks, model).await?;
         if is_cancelled() {
             // Dropping the transaction rolls it back.
             return Err(Error::Cancelled);

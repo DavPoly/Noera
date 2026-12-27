@@ -27,24 +27,24 @@ pub async fn insert_node(
     .await
 }
 
-/// A passage of a node with its vector.
+/// A chunk of a node with its vector.
 #[derive(Debug)]
 pub struct NewChunk<'a> {
-    /// Node the passage belongs to.
+    /// Node the chunk belongs to.
     pub node_id: Uuid,
-    /// Position of the passage within the node, starting at 0.
+    /// Position of the chunk within the node, starting at 0.
     pub ordinal: i32,
-    /// Text of the passage.
+    /// Text of the chunk.
     pub content: &'a str,
-    /// Titles of the headings the passage is under, outermost first.
+    /// Titles of the headings the chunk is under, outermost first.
     pub heading_path: &'a [String],
-    /// Vector of the passage.
+    /// Vector of the chunk.
     pub embedding: Vector,
     /// Model that produced the vector.
     pub model: &'a str,
 }
 
-/// Inserts one passage of a node.
+/// Inserts one chunk of a node.
 ///
 /// # Errors
 ///
@@ -68,7 +68,7 @@ pub async fn insert_chunk(
     Ok(())
 }
 
-/// Removes every passage of a node, ahead of writing new ones.
+/// Removes every chunk of a node, ahead of writing new ones.
 ///
 /// # Errors
 ///

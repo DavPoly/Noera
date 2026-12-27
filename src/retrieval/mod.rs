@@ -1,4 +1,4 @@
-//! Turning text into vectors and finding passages by meaning.
+//! Turning text into vectors and finding chunks by meaning.
 
 pub mod chunking;
 pub mod embedding;

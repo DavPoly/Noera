@@ -24,7 +24,7 @@ impl SearchService {
         Self { pool, embedder }
     }
 
-    /// Embeds the query and returns the closest passages, best first.
+    /// Embeds the query and returns the closest chunks, best first.
     ///
     /// # Errors
     ///
@@ -38,7 +38,7 @@ impl SearchService {
             },
         )
         .await?;
-        let hits: Vec<SearchHit> = search_gateway::nearest_passages(
+        let hits: Vec<SearchHit> = search_gateway::nearest_chunks(
             &self.pool,
             Vector::from(embedding),
             self.embedder.model_name(),
