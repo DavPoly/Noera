@@ -122,6 +122,11 @@ pub async fn create(client: &Client, title: &str, body: &str) -> Value {
     output(call(client, "create_node", note).await)
 }
 
+/// Saves a note and returns its id.
+pub async fn create_id(client: &Client, title: &str, body: &str) -> Value {
+    create(client, title, body).await["id"].clone()
+}
+
 /// Connects two notes by their ids.
 pub async fn link(client: &Client, from: &Value, to: &Value) {
     let edge: Value = json!({ "from": from, "to": to, "relation": "cites" });

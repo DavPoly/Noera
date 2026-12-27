@@ -9,7 +9,7 @@ use noera::common::database::MIGRATOR;
 use noera::graph::search_context::context_constants::MAX_RELATED_UNEMBEDDED_CHUNKS;
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use support::mcp_client::{Client, call, connect, create, link, output, search};
+use support::mcp_client::{Client, call, connect, create, create_id, link, output, search};
 use support::{embed, leave_unembedded, long_text};
 
 /// A section long enough to have a chunk of its own.
@@ -24,11 +24,6 @@ fn sections(headings: &[&str]) -> String {
         .map(|h: &&str| -> String { section(h) })
         .collect();
     sections.join("\n\n")
-}
-
-/// Saves a note and returns its id.
-async fn create_id(client: &Client, title: &str, body: &str) -> Value {
-    create(client, title, body).await["id"].clone()
 }
 
 /// The title, content and `related_by` of each related chunk.

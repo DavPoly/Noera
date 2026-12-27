@@ -58,7 +58,7 @@ impl SearchService {
         embedding: Vector,
         limit: u32,
     ) -> Result<Vec<SearchHit>, Error> {
-        let model: &str = self.embedder.model_name();
+        let model: &str = self.model_name();
         Ok(search_gateway::nearest_chunks(connection, embedding, model, limit).await?)
     }
 }
