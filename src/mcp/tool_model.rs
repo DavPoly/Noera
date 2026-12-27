@@ -4,6 +4,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sqlx::types::chrono::{DateTime, Utc};
 
+use super::embedding_status_model::{EmbeddingStatusOutput, NotFullyEmbeddedOutput};
+use crate::graph::embedding_status::status_model::EmbeddingState;
 use crate::graph::node_constants::{DEFAULT_NODE_TYPE, MAX_BODY_CHARS, MAX_TITLE_CHARS};
 use crate::graph::node_model::Node;
 use crate::retrieval::search::search_constants::{
@@ -42,15 +44,20 @@ pub struct SavedNodeOutput {
     pub title: String,
     /// Version number.
     pub revision: i32,
+    /// Whether `search` can find the node yet.
+    pub embedding_status: EmbeddingStatusOutput,
 }
 
-impl From<Node> for SavedNodeOutput {
-    fn from(node: Node) -> Self {
+impl SavedNodeOutput {
+    /// Describes a node that was saved.
+    #[must_use]
+    pub fn new(node: Node, state: EmbeddingState) -> Self {
         Self {
             id: node.id.to_string(),
             node_type: node.node_type,
             title: node.title,
             revision: node.revision,
+            embedding_status: state.into(),
         }
     }
 }
@@ -83,10 +90,14 @@ pub struct NodeOutput {
     pub updated_at: String,
     /// When the node was deleted, or null.
     pub deleted_at: Option<String>,
+    /// Whether `search` can find the node.
+    pub embedding_status: EmbeddingStatusOutput,
 }
 
-impl From<Node> for NodeOutput {
-    fn from(node: Node) -> Self {
+impl NodeOutput {
+    /// Describes a node and its embedding.
+    #[must_use]
+    pub fn new(node: Node, state: EmbeddingState) -> Self {
         Self {
             id: node.id.to_string(),
             node_type: node.node_type,
@@ -98,6 +109,7 @@ impl From<Node> for NodeOutput {
             deleted_at: node
                 .deleted_at
                 .map(|time: DateTime<Utc>| -> String { time.to_rfc3339() }),
+            embedding_status: state.into(),
         }
     }
 }
@@ -124,6 +136,8 @@ fn default_result_limit() -> u32 {
 pub struct SearchOutput {
     /// Matching chunks, best first.
     pub results: Vec<SearchResultOutput>,
+    /// Notes that are missing from the search, wholly or in part.
+    pub not_fully_embedded: NotFullyEmbeddedOutput,
 }
 
 /// One result of `search`.
