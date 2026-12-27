@@ -11,7 +11,6 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use noera::common::database::MIGRATOR;
 use noera::common::errors::EmbeddingError;
-use noera::graph::chunks::chunk_constants::MIN_CHUNK_CHARS;
 use noera::graph::embedding_jobs::embedding_worker::EmbeddingWorker;
 use noera::graph::embedding_status::status_constants::MAX_LISTED_NOT_FULLY_EMBEDDED_NOTES;
 use noera::graph::node_model::{NewNode, Node};
@@ -27,7 +26,7 @@ use pgvector::Vector;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use support::mcp_client::{Client, HeldEmbedder, call, connect, connect_to, output};
-use support::{WordEmbedder, embed, embed_with};
+use support::{WordEmbedder, embed, embed_with, long_text};
 
 /// Content, whether it has a vector of the word model and why not.
 type State = (String, bool, Option<String>);
@@ -72,7 +71,7 @@ impl Embedder for NotANumberEmbedder {
 
 /// Two sections, each long enough to have a chunk of its own.
 fn two_sections() -> [String; 2] {
-    let filler: String = "x".repeat(MIN_CHUNK_CHARS);
+    let filler: String = long_text();
     [format!("# One\n\n{filler}"), format!("# Two\n\n{filler}")]
 }
 

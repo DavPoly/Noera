@@ -49,6 +49,8 @@ pub(super) fn merge_small(body: &str, mut pieces: Vec<Piece>, limits: Limits) ->
     pieces
 }
 
+/// Appends each piece to the one before it when `joins` allows that, in a single pass, so
+/// a joined piece can take in the next one too.
 fn join_neighbours(pieces: Vec<Piece>, joins: impl Fn(&Piece, &Piece) -> bool) -> Vec<Piece> {
     let mut joined: Vec<Piece> = Vec::new();
     for next in pieces {

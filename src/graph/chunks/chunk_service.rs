@@ -145,7 +145,7 @@ mod tests {
         assert!(allowed.is_ok_and(|chunks: Vec<Chunk>| -> bool { chunks.len() == MAX_CHUNKS }));
         assert!(matches!(
             refused,
-            Err(Error::TooManyChunks { count: 101, .. })
+            Err(Error::TooManyChunks { count, .. }) if count == MAX_CHUNKS + 1
         ));
     }
 }

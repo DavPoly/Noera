@@ -28,10 +28,10 @@ Every call saves a new node, even when an identical one exists, so do not retry 
 succeeded. A long body is split into chunks at its headings, short neighbouring sections sharing \
 one, so that `search` can find each part (at most 100 chunks). The note is saved at once and \
 embedded in the background, so `search` finds it a little later: seconds, or minutes for a very \
-long body. Fails without saving anything when a \
-limit is broken, the text has too many tokens for the model (possible with unusual symbols), the \
-type is unknown or the database is unreachable. Example: {\"title\": \"Boiler service\", \
-\"body\": \"The boiler was serviced in March.\"}";
+long body. Fails without saving anything when a limit is broken, the text has too many tokens \
+for the model (possible with unusual symbols), the type is unknown or the database is \
+unreachable. Example: {\"title\": \"Boiler service\", \"body\": \"The boiler was serviced in \
+March.\"}";
 
 /// Description of `get_node`.
 pub const GET_NODE_DESCRIPTION: &str = "Read one whole node by its `id`, as returned by \

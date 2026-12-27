@@ -149,15 +149,15 @@ mod tests {
         );
     }
 
-    fn contents(body: &str, max_chars: usize) -> Vec<String> {
-        split_markdown(body, 0, max_chars)
+    fn contents(body: &str, min_chars: usize, max_chars: usize) -> Vec<String> {
+        split_markdown(body, min_chars, max_chars)
             .into_iter()
             .map(|chunk: Chunk| -> String { chunk.content })
             .collect()
     }
 
-    fn paths(body: &str) -> Vec<Vec<String>> {
-        split_markdown(body, 0, 1000)
+    fn paths(body: &str, min_chars: usize, max_chars: usize) -> Vec<Vec<String>> {
+        split_markdown(body, min_chars, max_chars)
             .into_iter()
             .map(|chunk: Chunk| -> Vec<String> { chunk.heading_path })
             .collect()
@@ -201,8 +201,8 @@ mod tests {
             &["A", "D E"],
             &["F"],
         ];
-        assert_eq!(paths(body), expected);
-        assert_eq!(contents(body, 1000)[4], "D\nE\n---");
+        assert_eq!(paths(body, 0, 1000), expected);
+        assert_eq!(contents(body, 0, 1000)[4], "D\nE\n---");
     }
 
     #[test]
@@ -210,10 +210,10 @@ mod tests {
         let body: &str = "---\ntitle: Trip\n# comment\n---\n\n# Food\n\nRamen.";
 
         assert_eq!(
-            contents(body, 1000),
+            contents(body, 0, 1000),
             ["---\ntitle: Trip\n# comment\n---", "# Food\n\nRamen."]
         );
-        assert_eq!(paths(body), [vec![], vec!["Food".to_owned()]]);
+        assert_eq!(paths(body, 0, 1000), [vec![], vec!["Food".to_owned()]]);
         for max_chars in 1..=40 {
             assert_invariants(body, max_chars);
         }
@@ -223,32 +223,32 @@ mod tests {
     fn keeps_a_heading_that_follows_a_rule() {
         let body: &str = "text\n\n---\n## Food\n\nRamen.\n\n---";
 
-        assert_eq!(paths(body), [vec![], vec!["Food".to_owned()]]);
+        assert_eq!(paths(body, 0, 1000), [vec![], vec!["Food".to_owned()]]);
     }
 
     #[test]
     fn ignores_headings_in_code_quotes_and_lists() {
         let body: &str = "```\n# code\n```\n\n> # quote\n\n- # item";
 
-        assert_eq!(contents(body, 1000), [body]);
-        assert_eq!(paths(body), [Vec::<String>::new()]);
+        assert_eq!(contents(body, 0, 1000), [body]);
+        assert_eq!(paths(body, 0, 1000), [Vec::<String>::new()]);
     }
 
     #[test]
     fn cuts_at_the_largest_boundaries_that_fit() {
         assert_eq!(
-            contents("one two\n\nthree\nfour", 12),
+            contents("one two\n\nthree\nfour", 0, 12),
             ["one two", "three\nfour"]
         );
-        assert_eq!(contents("ab cd ef", 5), ["ab cd", "ef"]);
-        assert_eq!(contents("ab ééééééé", 3), ["ab", "ééé", "ééé", "é"]);
+        assert_eq!(contents("ab cd ef", 0, 5), ["ab cd", "ef"]);
+        assert_eq!(contents("ab ééééééé", 0, 3), ["ab", "ééé", "ééé", "é"]);
     }
 
     #[test]
     fn keeps_the_indentation_of_code() {
         let body: &str = "text\n\n    let a;\n    let b;";
 
-        assert_eq!(contents(body, 22), ["text", "    let a;\n    let b;"]);
+        assert_eq!(contents(body, 0, 22), ["text", "    let a;\n    let b;"]);
     }
 
     #[test]
@@ -256,14 +256,14 @@ mod tests {
         let body: &str = "```\nfn f() {\n    one();\n        two();\n}\n```";
 
         assert_eq!(
-            contents(body, 14),
+            contents(body, 0, 14),
             ["```", "fn f() {", "    one();", "        two();", "}\n```"]
         );
     }
 
     #[test]
     fn keeps_an_indentation_beyond_the_limit() {
-        assert_eq!(contents("abcd\n\n    efgh", 4), ["abcd", "    efgh"]);
+        assert_eq!(contents("abcd\n\n    efgh", 0, 4), ["abcd", "    efgh"]);
     }
 
     #[test]
@@ -286,13 +286,6 @@ mod tests {
             "#".repeat(level),
             "a ".repeat(length / 2)
         )
-    }
-
-    fn merged_paths(body: &str) -> Vec<Vec<String>> {
-        split_markdown(body, 500, 1500)
-            .into_iter()
-            .map(|chunk: Chunk| -> Vec<String> { chunk.heading_path })
-            .collect()
     }
 
     #[test]
@@ -319,17 +312,10 @@ mod tests {
             section(1, "Three", 400),
         ];
 
-        let found: Vec<String> = contents_at(&sections.concat(), 500);
+        let found: Vec<String> = contents(&sections.concat(), 500, 1500);
 
         let expected: Vec<&str> = sections.iter().map(|text: &String| text.trim()).collect();
         assert_eq!(found, expected);
-    }
-
-    fn contents_at(body: &str, min_chars: usize) -> Vec<String> {
-        split_markdown(body, min_chars, 1500)
-            .into_iter()
-            .map(|chunk: Chunk| -> String { chunk.content })
-            .collect()
     }
 
     #[test]
@@ -343,7 +329,7 @@ mod tests {
         ]
         .concat();
 
-        assert_eq!(merged_paths(&body), [vec!["A"], vec!["A"], vec!["B"]]);
+        assert_eq!(paths(&body, 500, 1500), [vec!["A"], vec!["A"], vec!["B"]]);
     }
 
     #[test]
@@ -366,7 +352,7 @@ mod tests {
         ]
         .concat();
 
-        let paths: Vec<Vec<String>> = merged_paths(&body);
+        let paths: Vec<Vec<String>> = paths(&body, 500, 1500);
 
         assert_eq!(paths, [vec!["Trip"], vec!["Trip", "Food"], vec!["Home"]]);
     }
@@ -375,10 +361,10 @@ mod tests {
     fn a_tiny_section_beside_a_huge_one_stays_small() {
         let body: String = format!("{}{}", section(1, "Tiny", 10), section(1, "Huge", 4000));
 
-        let chunks: Vec<String> = contents_at(&body, 500);
+        let chunks: Vec<String> = contents(&body, 500, 1500);
 
         assert_eq!(chunks[0], section(1, "Tiny", 10).trim());
-        assert_eq!(chunks, contents_at(&body, 0));
+        assert_eq!(chunks, contents(&body, 0, 1500));
     }
 
     #[test]
