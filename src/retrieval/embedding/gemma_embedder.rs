@@ -58,6 +58,7 @@ impl GemmaEmbedder {
         Ok(())
     }
 
+    /// The token counter, built on first use and then kept.
     fn cached_counter(&self) -> Result<Arc<TokenCounter>, EmbeddingError> {
         let mut slot: MutexGuard<Option<Arc<TokenCounter>>> =
             self.counter.lock().unwrap_or_else(PoisonError::into_inner);
@@ -101,7 +102,7 @@ impl Embedder for GemmaEmbedder {
     fn embed_document(&self, title: &str, body: &str) -> Result<Vec<f32>, EmbeddingError> {
         let prefix: String = document_prefix(title);
         self.with_model(|loaded: &LoadedModel| -> Result<Vec<f32>, EmbeddingError> {
-            ensure_document_fits(&*self.cached_counter()?, &prefix, body)?;
+            ensure_document_fits(&self.cached_counter()?, &prefix, body)?;
             single_vector(loaded.model.embed_with_prompt_text(&[body], &prefix))
         })
     }
