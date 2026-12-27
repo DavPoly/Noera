@@ -10,7 +10,6 @@ use std::sync::Arc;
 use noera::common::config::Config;
 use noera::common::database;
 use noera::common::errors::{EmbeddingError, describe_database_error};
-use noera::graph::indexing::index_worker::IndexWorker;
 use noera::mcp::tool_server::ToolServer;
 use noera::retrieval::embedding::embedder::Embedder;
 use noera::retrieval::embedding::embedding_constants::PROBE_QUERY;
@@ -73,10 +72,9 @@ async fn serve() -> Result<(), Box<dyn Error>> {
     let config: Config = load_config()?;
     let pool: PgPool = database::connect_on_demand(&config.database_url)
         .map_err(|error: sqlx::Error| -> String { describe_database_error(&error) })?;
-    let embedder: Arc<dyn Embedder> = Arc::new(GemmaEmbedder::default());
+    let server: ToolServer = ToolServer::new(pool, Arc::new(GemmaEmbedder::default()));
     // Not waited for: it starts on what an earlier run left behind.
-    tokio::spawn(IndexWorker::new(pool.clone(), Arc::clone(&embedder)).run());
-    let server: ToolServer = ToolServer::new(pool, embedder);
+    tokio::spawn(server.index_worker().run());
     let running: RunningService<RoleServer, ToolServer> =
         server.serve(rmcp::transport::stdio()).await.map_err(
             |error: ServerInitializeError| -> &'static str { describe_handshake_error(&error) },

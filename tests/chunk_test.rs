@@ -16,7 +16,7 @@ use noera::graph::versioning::version_model::{NodeEdit, Target};
 use noera::graph::versioning::version_service::VersionService;
 use noera::retrieval::embedding::embedder::Embedder;
 use sqlx::PgPool;
-use support::WordEmbedder;
+use support::{WordEmbedder, index_with};
 use uuid::Uuid;
 
 /// Ordinal, heading path and content.
@@ -91,6 +91,7 @@ async fn markdown_note_is_saved_as_chunks_under_their_headings(pool: PgPool) {
     let embedder: Arc<RecordingEmbedder> = Arc::default();
 
     let node: Node = save(&pool, embedder.clone(), TRIP).await;
+    index_with(&pool, embedder.clone()).await;
 
     assert_eq!(chunks(&pool, node.id).await, trip_chunks());
     let titles: Vec<String> = embedder
@@ -110,6 +111,7 @@ async fn long_headings_and_indentation_are_capped_only_in_what_is_embedded(pool:
     let body: String = format!("# {}\n\n## Food\n\n{indented}", "h".repeat(1000));
 
     let node: Node = save(&pool, embedder.clone(), &body).await;
+    index_with(&pool, embedder.clone()).await;
 
     for (title, text) in embedder.0.lock().unwrap().iter() {
         assert!(title.chars().count() <= "Japan".len() + MAX_HEADING_PATH_CHARS);
@@ -153,23 +155,6 @@ async fn body_without_text_is_saved_as_one_empty_chunk(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn cancelling_between_chunks_stops_embedding(pool: PgPool) {
-    let embedder: Arc<RecordingEmbedder> = Arc::default();
-    let node: NewNode =
-        NewNode::new("note".to_owned(), "Japan".to_owned(), TRIP.to_owned()).unwrap();
-    let watched: Arc<RecordingEmbedder> = embedder.clone();
-
-    let result: Result<Node, Error> = NodeService::new(pool, embedder.clone())
-        .create(node, move || -> bool {
-            !watched.0.lock().unwrap().is_empty()
-        })
-        .await;
-
-    assert!(matches!(result, Err(Error::Cancelled)));
-    assert_eq!(embedder.0.lock().unwrap().len(), 1);
-}
-
-#[sqlx::test(migrator = "MIGRATOR")]
 async fn cancelled_save_does_not_check_chunks(pool: PgPool) {
     let embedder: Arc<RecordingEmbedder> = Arc::default();
     let node: NewNode =
@@ -183,8 +168,7 @@ async fn cancelled_save_does_not_check_chunks(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn too_many_chunks_are_refused_before_embedding(pool: PgPool) {
-    let embedder: Arc<RecordingEmbedder> = Arc::default();
+async fn too_many_chunks_are_refused(pool: PgPool) {
     let node: Node = save(&pool, Arc::new(WordEmbedder), &"# a\n".repeat(MAX_CHUNKS)).await;
     let body: String = "# a\n".repeat(MAX_CHUNKS + 1);
     let new: NewNode = NewNode::new("note".to_owned(), "a".to_owned(), body.clone()).unwrap();
@@ -194,10 +178,10 @@ async fn too_many_chunks_are_refused_before_embedding(pool: PgPool) {
         expected_revision: 1,
     };
 
-    let created: Result<Node, Error> = NodeService::new(pool.clone(), embedder.clone())
+    let created: Result<Node, Error> = NodeService::new(pool.clone(), Arc::new(WordEmbedder))
         .create(new, || -> bool { false })
         .await;
-    let updated: Result<Node, Error> = VersionService::new(pool, embedder.clone())
+    let updated: Result<Node, Error> = VersionService::new(pool, Arc::new(WordEmbedder))
         .update(target, edit, || -> bool { false })
         .await;
 
@@ -207,7 +191,6 @@ async fn too_many_chunks_are_refused_before_embedding(pool: PgPool) {
             Err(Error::TooManyChunks { count: 101, .. })
         ));
     }
-    assert!(embedder.0.lock().unwrap().is_empty());
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]

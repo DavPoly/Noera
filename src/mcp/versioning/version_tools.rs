@@ -56,7 +56,9 @@ impl ToolServer {
             .versions
             .update(target, edit, || -> bool { cancellation.is_cancelled() })
             .await;
-        changed("update_node", result)
+        let saved: Json<SavedNodeOutput> = changed("update_node", result)?;
+        self.indexer.wake();
+        Ok(saved)
     }
 
     #[tool(
@@ -109,7 +111,9 @@ impl ToolServer {
                 cancellation.is_cancelled()
             })
             .await;
-        changed("revert_node", result)
+        let saved: Json<SavedNodeOutput> = changed("revert_node", result)?;
+        self.indexer.wake();
+        Ok(saved)
     }
 
     #[tool(

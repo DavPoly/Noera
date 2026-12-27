@@ -5,12 +5,13 @@ use std::sync::Arc;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
-use super::chunks::chunk_service::{self, EmbeddedChunk};
+use super::chunks::chunk_service;
 use super::node_gateway;
 use super::node_model::{ListRequest, NewNode, Node, NodeList, NodeSummary};
 use super::node_types::type_gateway;
 use super::node_types::type_model::NodeType;
 use crate::common::errors::Error;
+use crate::retrieval::chunking::chunk_model::Chunk;
 use crate::retrieval::embedding::embedder::Embedder;
 
 /// Operations on nodes.
@@ -27,22 +28,24 @@ impl NodeService {
         Self { pool, embedder }
     }
 
-    /// Splits and embeds a node, then saves the node and its chunks in one transaction.
+    /// Splits a node and checks its chunks, then saves them in one transaction. The
+    /// chunks are embedded later by the
+    /// [`IndexWorker`](super::indexing::index_worker::IndexWorker).
     ///
-    /// Nothing is saved when an embedding fails, or when `is_cancelled` says between two
-    /// chunks or after the writes that the caller gave up.
+    /// Nothing is saved when the check fails, or when `is_cancelled` says before the check
+    /// or after the writes that the caller gave up.
     ///
     /// # Errors
     ///
-    /// Returns [`Error::UnknownNodeType`], [`Error::Embedding`], [`Error::Cancelled`] or
-    /// [`Error::Database`].
+    /// Returns [`Error::UnknownNodeType`], [`Error::TooManyChunks`], [`Error::Embedding`],
+    /// [`Error::Cancelled`] or [`Error::Database`].
     pub async fn create(
         &self,
         node: NewNode,
         mut is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<Node, Error> {
         self.check_type(node.node_type()).await?;
-        let chunks: Vec<EmbeddedChunk> = chunk_service::embed_chunks(
+        let chunks: Vec<Chunk> = chunk_service::prepare_chunks(
             &self.embedder,
             node.title(),
             node.body(),

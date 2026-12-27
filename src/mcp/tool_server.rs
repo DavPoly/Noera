@@ -18,6 +18,7 @@ use super::tool_model::{
 };
 use crate::common::errors::{EmbeddingError, Error, ValidationError};
 use crate::graph::edges::edge_service::EdgeService;
+use crate::graph::indexing::index_worker::IndexWorker;
 use crate::graph::node_model::{NewNode, Node};
 use crate::graph::node_service::NodeService;
 use crate::graph::node_types::type_service::TypeService;
@@ -33,6 +34,7 @@ pub struct ToolServer {
     pub(super) versions: VersionService,
     pub(super) types: TypeService,
     pub(super) edges: EdgeService,
+    pub(super) indexer: IndexWorker,
     search: SearchService,
 }
 
@@ -46,8 +48,16 @@ impl ToolServer {
             versions: VersionService::new(pool.clone(), Arc::clone(&embedder)),
             types: TypeService::new(pool.clone()),
             edges: EdgeService::new(pool.clone()),
+            indexer: IndexWorker::new(pool.clone(), Arc::clone(&embedder)),
             search: SearchService::new(pool, embedder),
         }
+    }
+
+    /// The worker that embeds what this server saves. It has to be run for saved notes to
+    /// become searchable.
+    #[must_use]
+    pub fn index_worker(&self) -> IndexWorker {
+        self.indexer.clone()
     }
 
     #[tool(
@@ -66,6 +76,7 @@ impl ToolServer {
             .create(node, || -> bool { cancellation.is_cancelled() })
             .await
             .map_err(|error: Error| -> String { report("create_node", &error) })?;
+        self.indexer.wake();
         tracing::info!(node_id = %saved.id, "node saved");
         Ok(Json(saved.into()))
     }

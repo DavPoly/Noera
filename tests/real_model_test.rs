@@ -3,6 +3,8 @@
 // A failed expectation is how a test fails.
 #![allow(clippy::unwrap_used)]
 
+mod support;
+
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -19,6 +21,7 @@ use noera::retrieval::embedding::gemma_embedder::GemmaEmbedder;
 use noera::retrieval::search::search_model::{SearchHit, SearchRequest};
 use noera::retrieval::search::search_service::SearchService;
 use sqlx::PgPool;
+use support::index_with;
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 #[ignore = "downloads and runs the 1.5 GB model"]
@@ -40,6 +43,7 @@ async fn question_about_heating_finds_the_boiler_note(pool: PgPool) {
             NewNode::new("note".to_owned(), title.to_owned(), body.to_owned()).unwrap();
         nodes.create(node, || -> bool { false }).await.unwrap();
     }
+    index_with(&pool, embedder.clone()).await;
     let request: SearchRequest =
         SearchRequest::new("When was the heating last checked?".to_owned(), 5).unwrap();
 

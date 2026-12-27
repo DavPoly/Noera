@@ -17,15 +17,17 @@ use rmcp::object;
 use rmcp::service::{PeerRequestOptions, RequestHandle, RoleClient};
 use serde_json::Value;
 use sqlx::PgPool;
+use support::index;
 use support::mcp_client::{Client, HeldEmbedder, call, connect, connect_with, output};
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn saved_note_is_found_and_read(pool: PgPool) {
-    let client: Client = connect(pool).await;
+    let client: Client = connect(pool.clone()).await;
     let note: JsonObject =
         object!({ "title": "Boiler", "body": "The boiler was serviced in March" });
 
     let created: Value = output(call(&client, "create_node", note.into()).await);
+    index(&pool).await;
     let found: Value = output(call(&client, "search", object!({ "query": "boiler" }).into()).await);
     let read: Value = output(
         call(
