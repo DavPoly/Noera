@@ -179,7 +179,7 @@ async fn status(client: &Client, id: &Value) -> Value {
     note["embedding_status"].clone()
 }
 
-#[sqlx::test(migrator = "MIGRATOR")]
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn tools_report_a_note_as_pending_until_it_is_embedded(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
 
@@ -207,7 +207,7 @@ async fn tools_report_a_note_as_pending_until_it_is_embedded(pool: PgPool) {
     assert_eq!(status(&client, &created["id"]).await["state"], "ready");
 }
 
-#[sqlx::test(migrator = "MIGRATOR")]
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn tools_report_a_failed_note_with_its_reason_first(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
     let failed: Value = create(&client, "Boiler").await;
@@ -231,7 +231,7 @@ async fn tools_report_a_failed_note_with_its_reason_first(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "MIGRATOR")]
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn list_of_notes_not_embedded_is_capped_and_leaves_out_deleted_ones(pool: PgPool) {
     let client: Client = connect(pool).await;
     let deleted: Value = create(&client, "Gone").await;
@@ -248,7 +248,7 @@ async fn list_of_notes_not_embedded_is_capped_and_leaves_out_deleted_ones(pool: 
     assert_eq!(listed["total"], MAX_LISTED_NOT_FULLY_EMBEDDED_NOTES + 1);
 }
 
-#[sqlx::test(migrator = "MIGRATOR")]
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn vector_of_another_model_is_not_reported_as_ready(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
     let created: Value = create(&client, "Boiler").await;
