@@ -64,7 +64,12 @@ fn longest_chunk_is_embedded_and_text_over_the_token_limit_is_rejected() {
     let digits: String = "7391804265".repeat(MAX_CHUNK_CHARS / 10);
     let rare: String = "\u{10FFFD}".repeat(MAX_CHUNK_CHARS);
 
+    assert!(embedder.check_document(&title, &digits).is_ok());
     assert!(embedder.embed_document(&title, &digits).is_ok());
+    assert!(matches!(
+        embedder.check_document("a", &rare),
+        Err(EmbeddingError::TooLong { .. })
+    ));
     for result in [
         embedder.embed_document("a", &rare),
         embedder.embed_query(&rare),
