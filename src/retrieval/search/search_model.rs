@@ -48,17 +48,17 @@ impl SearchRequest {
     }
 }
 
-/// A passage that matched a search.
+/// A chunk that matched a search.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct SearchHit {
-    /// Node the passage belongs to.
+    /// Node the chunk belongs to.
     pub node_id: Uuid,
     /// Name of the node type.
     pub node_type: String,
     /// Title of the node.
     pub title: String,
-    /// Text of the passage.
-    pub passage: String,
+    /// Text of the chunk.
+    pub chunk: String,
     /// Cosine similarity to the query; higher is closer.
     pub score: f64,
 }

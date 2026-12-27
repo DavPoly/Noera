@@ -1,4 +1,4 @@
-//! Finding passages by meaning.
+//! Finding chunks by meaning.
 
 pub mod search_constants;
 pub mod search_gateway;

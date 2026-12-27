@@ -9,9 +9,9 @@ use super::version_constants::MAX_HISTORY_VERSIONS;
 use super::version_gateway;
 use super::version_model::{History, NodeEdit, Target, Version, VersionSummary};
 use crate::common::errors::Error;
+use crate::graph::chunks::chunk_service::{self, EmbeddedChunk};
 use crate::graph::node_gateway;
 use crate::graph::node_model::Node;
-use crate::graph::passages::passage_service::{self, EmbeddedPassage};
 use crate::retrieval::embedding::embedder::Embedder;
 
 /// What one change does to a node.
@@ -19,7 +19,7 @@ enum Change {
     Rewrite {
         title: String,
         body: String,
-        passages: Vec<EmbeddedPassage>,
+        chunks: Vec<EmbeddedChunk>,
     },
     Delete,
     Restore,
@@ -35,7 +35,7 @@ enum RequiredState {
 /// Changes to existing nodes.
 ///
 /// Every change names the revision it was made from and keeps the version it replaces.
-/// Nothing is saved when it fails, or when `is_cancelled` says between two passages or
+/// Nothing is saved when it fails, or when `is_cancelled` says between two chunks or
 /// after the writes that the caller gave up.
 #[derive(Clone)]
 pub struct VersionService {
@@ -50,7 +50,7 @@ impl VersionService {
         Self { pool, embedder }
     }
 
-    /// Replaces the title, the body or both, and the passages with them.
+    /// Replaces the title, the body or both, and the chunks with them.
     ///
     /// # Errors
     ///
@@ -91,7 +91,7 @@ impl VersionService {
             .await
     }
 
-    /// Marks a node deleted. Its passages are kept, and search skips them.
+    /// Marks a node deleted. Its chunks are kept, and search skips them.
     ///
     /// # Errors
     ///
@@ -163,13 +163,12 @@ impl VersionService {
         (title, body): (String, String),
         mut is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<Node, Error> {
-        let passages: Vec<EmbeddedPassage> =
-            passage_service::embed_passages(&self.embedder, &title, &body, &mut is_cancelled)
-                .await?;
+        let chunks: Vec<EmbeddedChunk> =
+            chunk_service::embed_chunks(&self.embedder, &title, &body, &mut is_cancelled).await?;
         let change: Change = Change::Rewrite {
             title,
             body,
-            passages,
+            chunks,
         };
         self.commit(target, change, is_cancelled).await
     }
@@ -214,7 +213,7 @@ impl VersionService {
         target: Target,
         change: Change,
     ) -> Result<Node, sqlx::Error> {
-        let (title, body, passages): (String, String, Vec<EmbeddedPassage>) = match change {
+        let (title, body, chunks): (String, String, Vec<EmbeddedChunk>) = match change {
             Change::Delete => {
                 return version_gateway::set_deleted(connection, target.id, true).await;
             }
@@ -224,13 +223,13 @@ impl VersionService {
             Change::Rewrite {
                 title,
                 body,
-                passages,
-            } => (title, body, passages),
+                chunks,
+            } => (title, body, chunks),
         };
         let saved: Node =
             version_gateway::rewrite_node(connection, target.id, &title, &body).await?;
         let model: &str = self.embedder.model_name();
-        passage_service::replace_passages(connection, target.id, passages, model).await?;
+        chunk_service::replace_chunks(connection, target.id, chunks, model).await?;
         Ok(saved)
     }
 }

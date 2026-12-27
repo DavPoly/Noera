@@ -122,7 +122,7 @@ fn default_result_limit() -> u32 {
 /// Output of `search`.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct SearchOutput {
-    /// Matching passages, best first.
+    /// Matching chunks, best first.
     pub results: Vec<SearchResultOutput>,
 }
 
@@ -137,7 +137,7 @@ pub struct SearchResultOutput {
     /// Name of the node.
     pub title: String,
     /// Matching text of the node.
-    pub passage: String,
+    pub chunk: String,
     /// Cosine similarity to the query; higher is closer.
     pub score: f64,
 }
@@ -148,7 +148,7 @@ impl From<SearchHit> for SearchResultOutput {
             node_id: hit.node_id.to_string(),
             node_type: hit.node_type,
             title: hit.title,
-            passage: hit.passage,
+            chunk: hit.chunk,
             score: hit.score,
         }
     }

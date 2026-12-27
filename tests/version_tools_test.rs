@@ -54,7 +54,7 @@ async fn update_replaces_what_is_given_and_what_search_finds(pool: PgPool) {
         (&"Boiler".into(), &"Replaced by a heatpump".into())
     );
     let found: Value = output(call(&client, "search", json!({ "query": "heatpump" })).await);
-    assert_eq!(found["results"][0]["passage"], "Replaced by a heatpump");
+    assert_eq!(found["results"][0]["chunk"], "Replaced by a heatpump");
     assert_eq!(found["results"].as_array().unwrap().len(), 1);
 }
 
@@ -152,7 +152,7 @@ async fn revert_brings_back_earlier_text_for_search(pool: PgPool) {
         (&"Cake".into(), &3.into())
     );
     let found: Value = output(call(&client, "search", json!({ "query": "lemon" })).await);
-    assert_eq!(found["results"][0]["passage"], "Lemon");
+    assert_eq!(found["results"][0]["chunk"], "Lemon");
     for revision in [3, 9] {
         let revert: Value = json!({ "id": id, "expected_revision": 3, "revision": revision });
         let message: String = error_text(&call(&client, "revert_node", revert).await);

@@ -1,4 +1,4 @@
-//! Saving notes as passages.
+//! Saving notes as chunks.
 
 // A failed expectation is how a test fails.
 #![allow(clippy::unwrap_used)]
@@ -9,11 +9,9 @@ use std::sync::{Arc, Mutex};
 
 use noera::common::database::MIGRATOR;
 use noera::common::errors::{EmbeddingError, Error};
+use noera::graph::chunks::chunk_constants::{MAX_CHUNK_CHARS, MAX_CHUNKS, MAX_HEADING_PATH_CHARS};
 use noera::graph::node_model::{NewNode, Node};
 use noera::graph::node_service::NodeService;
-use noera::graph::passages::passage_constants::{
-    MAX_HEADING_PATH_CHARS, MAX_PASSAGE_CHARS, MAX_PASSAGES,
-};
 use noera::graph::versioning::version_model::{NodeEdit, Target};
 use noera::graph::versioning::version_service::VersionService;
 use noera::retrieval::embedding::embedder::Embedder;
@@ -24,7 +22,7 @@ use uuid::Uuid;
 /// Ordinal, heading path and content.
 type Chunk = (i32, Option<Vec<String>>, String);
 
-/// A passage holding this is refused as too long.
+/// A chunk holding this is refused as too long.
 const DENSE: &str = "dense";
 
 /// Keeps the title and text of every document it embeds.
@@ -85,7 +83,7 @@ fn trip_chunks() -> [Chunk; 3] {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn markdown_note_is_saved_as_passages_under_their_headings(pool: PgPool) {
+async fn markdown_note_is_saved_as_chunks_under_their_headings(pool: PgPool) {
     let embedder: Arc<RecordingEmbedder> = Arc::default();
 
     let node: Node = save(&pool, embedder.clone(), TRIP).await;
@@ -104,14 +102,14 @@ async fn markdown_note_is_saved_as_passages_under_their_headings(pool: PgPool) {
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn long_headings_and_indentation_are_capped_only_in_what_is_embedded(pool: PgPool) {
     let embedder: Arc<RecordingEmbedder> = Arc::default();
-    let indented: String = format!("{}code", " ".repeat(MAX_PASSAGE_CHARS * 3));
+    let indented: String = format!("{}code", " ".repeat(MAX_CHUNK_CHARS * 3));
     let body: String = format!("# {}\n\n## Food\n\n{indented}", "h".repeat(1000));
 
     let node: Node = save(&pool, embedder.clone(), &body).await;
 
     for (title, text) in embedder.0.lock().unwrap().iter() {
         assert!(title.chars().count() <= "Japan".len() + MAX_HEADING_PATH_CHARS);
-        assert!(text.chars().count() <= MAX_PASSAGE_CHARS);
+        assert!(text.chars().count() <= MAX_CHUNK_CHARS);
     }
     let innermost: String = embedder.0.lock().unwrap().last().unwrap().0.clone();
     assert!(innermost.ends_with("h > Food"), "{innermost}");
@@ -124,7 +122,7 @@ async fn long_headings_and_indentation_are_capped_only_in_what_is_embedded(pool:
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn editing_replaces_the_passages(pool: PgPool) {
+async fn editing_replaces_the_chunks(pool: PgPool) {
     let node: Node = save(&pool, Arc::new(WordEmbedder), TRIP).await;
     let edit: NodeEdit = NodeEdit::new(None, Some("# Food\n\nUdon.".to_owned())).unwrap();
     let target: Target = Target {
@@ -142,7 +140,7 @@ async fn editing_replaces_the_passages(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn body_without_text_is_saved_as_one_empty_passage(pool: PgPool) {
+async fn body_without_text_is_saved_as_one_empty_chunk(pool: PgPool) {
     for body in ["", " \n\t\n"] {
         let node: Node = save(&pool, Arc::new(WordEmbedder), body).await;
 
@@ -151,7 +149,7 @@ async fn body_without_text_is_saved_as_one_empty_passage(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn cancelling_between_passages_stops_embedding(pool: PgPool) {
+async fn cancelling_between_chunks_stops_embedding(pool: PgPool) {
     let embedder: Arc<RecordingEmbedder> = Arc::default();
     let node: NewNode =
         NewNode::new("note".to_owned(), "Japan".to_owned(), TRIP.to_owned()).unwrap();
@@ -168,10 +166,10 @@ async fn cancelling_between_passages_stops_embedding(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn too_many_passages_are_refused_before_embedding(pool: PgPool) {
+async fn too_many_chunks_are_refused_before_embedding(pool: PgPool) {
     let embedder: Arc<RecordingEmbedder> = Arc::default();
-    let node: Node = save(&pool, Arc::new(WordEmbedder), &"# a\n".repeat(MAX_PASSAGES)).await;
-    let body: String = "# a\n".repeat(MAX_PASSAGES + 1);
+    let node: Node = save(&pool, Arc::new(WordEmbedder), &"# a\n".repeat(MAX_CHUNKS)).await;
+    let body: String = "# a\n".repeat(MAX_CHUNKS + 1);
     let new: NewNode = NewNode::new("note".to_owned(), "a".to_owned(), body.clone()).unwrap();
     let edit: NodeEdit = NodeEdit::new(None, Some(body)).unwrap();
     let target: Target = Target {
@@ -189,14 +187,14 @@ async fn too_many_passages_are_refused_before_embedding(pool: PgPool) {
     for result in [created, updated] {
         assert!(matches!(
             result,
-            Err(Error::TooManyPassages { count: 101, .. })
+            Err(Error::TooManyChunks { count: 101, .. })
         ));
     }
     assert!(embedder.0.lock().unwrap().is_empty());
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn a_refused_later_passage_saves_nothing(pool: PgPool) {
+async fn a_refused_later_chunk_saves_nothing(pool: PgPool) {
     let body: String = format!("first\n\n# {DENSE}");
     let new: NewNode = NewNode::new("note".to_owned(), "a".to_owned(), body).unwrap();
 
@@ -207,7 +205,7 @@ async fn a_refused_later_passage_saves_nothing(pool: PgPool) {
 
     assert!(matches!(
         result,
-        Err(Error::Embedding(EmbeddingError::PassageTooLong { .. }))
+        Err(Error::Embedding(EmbeddingError::ChunkTooLong { .. }))
     ));
     let saved: i64 = sqlx::query_scalar("SELECT count(*) FROM nodes")
         .fetch_one(&pool)
@@ -217,7 +215,7 @@ async fn a_refused_later_passage_saves_nothing(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn updating_a_note_saved_before_passages_replaces_its_passage(pool: PgPool) {
+async fn updating_a_note_saved_before_chunking_replaces_its_chunk(pool: PgPool) {
     let node: Node = save(&pool, Arc::new(WordEmbedder), "Ramen.").await;
     sqlx::query("UPDATE chunks SET heading_path = NULL")
         .execute(&pool)

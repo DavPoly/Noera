@@ -1,7 +1,7 @@
-//! Splitting a Markdown body into passages.
+//! Splitting a Markdown body into chunks.
 
+pub mod chunk_model;
+mod chunk_splitter;
 mod markdown_outline;
-pub mod passage_model;
-mod passage_splitter;
 
-pub use passage_splitter::split_markdown;
+pub use chunk_splitter::split_markdown;

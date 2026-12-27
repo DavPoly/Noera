@@ -1,53 +1,53 @@
-//! Turning a Markdown body into passages.
+//! Turning a Markdown body into chunks.
 
 use text_splitter::{Characters, MarkdownSplitter};
 
+use super::chunk_model::Chunk;
 use super::markdown_outline::{line_start, outline};
-use super::passage_model::Passage;
 
-/// Splits a Markdown body into passages.
+/// Splits a Markdown body into chunks.
 ///
-/// A passage starts at each heading that is not inside a block quote or list. A longer section is
+/// A chunk starts at each heading that is not inside a block quote or list. A longer section is
 /// cut by [`MarkdownSplitter`], which keeps the largest Markdown and Unicode units that fit.
 /// Contents are slices of `body` in order, none of them blank, and together they hold all its
 /// non-whitespace text.
 ///
-/// `max_chars` limits the characters of a passage's text. A passage that begins a source line
+/// `max_chars` limits the characters of a chunk's text. A chunk that begins a source line
 /// also keeps the spaces and tabs before it, and may be longer by that indentation. A
-/// `max_chars` of 0 allows no text at all, so it returns no passages.
+/// `max_chars` of 0 allows no text at all, so it returns no chunks.
 ///
 /// ```
-/// use noera::retrieval::chunking::passage_model::Passage;
+/// use noera::retrieval::chunking::chunk_model::Chunk;
 /// use noera::retrieval::chunking::split_markdown;
 ///
-/// let passages: Vec<Passage> = split_markdown("# Trip\n\n## Food\n\nRamen.", 100);
-/// assert_eq!(passages[1].heading_path, ["Trip", "Food"]);
-/// assert_eq!(passages[1].content, "## Food\n\nRamen.");
+/// let chunks: Vec<Chunk> = split_markdown("# Trip\n\n## Food\n\nRamen.", 100);
+/// assert_eq!(chunks[1].heading_path, ["Trip", "Food"]);
+/// assert_eq!(chunks[1].content, "## Food\n\nRamen.");
 /// ```
 #[must_use]
-pub fn split_markdown(body: &str, max_chars: usize) -> Vec<Passage> {
+pub fn split_markdown(body: &str, max_chars: usize) -> Vec<Chunk> {
     // The splitter panics on a limit of 0.
     if max_chars == 0 {
         return Vec::new();
     }
     let splitter: MarkdownSplitter<Characters> = MarkdownSplitter::new(max_chars);
-    let mut passages: Vec<Passage> = Vec::new();
+    let mut chunks: Vec<Chunk> = Vec::new();
     for section in outline(body) {
-        for (offset, chunk) in splitter.chunk_indices(&body[section.range.clone()]) {
-            let text: &str = chunk.trim_start();
-            let text_start: usize = section.range.start + offset + chunk.len() - text.len();
+        for (offset, piece) in splitter.chunk_indices(&body[section.range.clone()]) {
+            let text: &str = piece.trim_start();
+            let text_start: usize = section.range.start + offset + piece.len() - text.len();
             let text: &str = text.trim_end();
             if text.is_empty() {
                 continue;
             }
             let content: &str = &body[line_start(body, text_start)..text_start + text.len()];
-            passages.push(Passage {
+            chunks.push(Chunk {
                 heading_path: section.heading_path.clone(),
                 content: content.to_owned(),
             });
         }
     }
-    passages
+    chunks
 }
 
 #[cfg(test)]
@@ -81,15 +81,12 @@ mod tests {
     }
 
     fn assert_invariants(body: &str, max_chars: usize) {
-        let passages: Vec<Passage> = split_markdown(body, max_chars);
+        let chunks: Vec<Chunk> = split_markdown(body, max_chars);
         let mut rest: &str = body;
-        for passage in &passages {
-            let content: &str = passage.content.as_str();
+        for chunk in &chunks {
+            let content: &str = chunk.content.as_str();
             let text: &str = content.trim_start();
-            assert!(
-                !text.is_empty(),
-                "blank passage for {body:?} at {max_chars}"
-            );
+            assert!(!text.is_empty(), "blank chunk for {body:?} at {max_chars}");
             assert!(
                 text.chars().count() <= max_chars,
                 "{content:?} exceeds {max_chars}"
@@ -104,9 +101,9 @@ mod tests {
             );
             rest = &rest[found.unwrap_or_default() + content.len()..];
         }
-        let joined: String = passages
+        let joined: String = chunks
             .iter()
-            .map(|passage: &Passage| -> String { visible(&passage.content) })
+            .map(|chunk: &Chunk| -> String { visible(&chunk.content) })
             .collect();
         assert_eq!(
             joined,
@@ -118,14 +115,14 @@ mod tests {
     fn contents(body: &str, max_chars: usize) -> Vec<String> {
         split_markdown(body, max_chars)
             .into_iter()
-            .map(|passage: Passage| -> String { passage.content })
+            .map(|chunk: Chunk| -> String { chunk.content })
             .collect()
     }
 
     fn paths(body: &str) -> Vec<Vec<String>> {
         split_markdown(body, 1000)
             .into_iter()
-            .map(|passage: Passage| -> Vec<String> { passage.heading_path })
+            .map(|chunk: Chunk| -> Vec<String> { chunk.heading_path })
             .collect()
     }
 
@@ -156,7 +153,7 @@ mod tests {
     }
 
     #[test]
-    fn starts_a_passage_at_each_heading_with_its_path() {
+    fn starts_a_chunk_at_each_heading_with_its_path() {
         let body: &str = "intro\n# A\ntext\n## B *bold* `code`\n### C\nD\nE\n---\n# F";
 
         let expected: [&[&str]; 6] = [
