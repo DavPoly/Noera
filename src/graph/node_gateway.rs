@@ -1,6 +1,5 @@
 //! SQL for nodes and their chunks.
 
-use pgvector::Vector;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
@@ -27,7 +26,7 @@ pub async fn insert_node(
     .await
 }
 
-/// A chunk of a node with its vector.
+/// A chunk of a node, not embedded yet.
 #[derive(Debug)]
 pub struct NewChunk<'a> {
     /// Node the chunk belongs to.
@@ -38,9 +37,7 @@ pub struct NewChunk<'a> {
     pub content: &'a str,
     /// Titles of the headings the chunk is under, outermost first.
     pub heading_path: &'a [String],
-    /// Vector of the chunk.
-    pub embedding: Vector,
-    /// Model that produced the vector.
+    /// Model that is to produce the vector.
     pub model: &'a str,
 }
 
@@ -54,14 +51,13 @@ pub async fn insert_chunk(
     chunk: NewChunk<'_>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO chunks (node_id, ordinal, content, heading_path, embedding, model) \
-         VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO chunks (node_id, ordinal, content, heading_path, model) \
+         VALUES ($1, $2, $3, $4, $5)",
     )
     .bind(chunk.node_id)
     .bind(chunk.ordinal)
     .bind(chunk.content)
     .bind(chunk.heading_path)
-    .bind(chunk.embedding)
     .bind(chunk.model)
     .execute(connection)
     .await?;

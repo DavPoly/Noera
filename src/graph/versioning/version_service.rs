@@ -9,9 +9,10 @@ use super::version_constants::MAX_HISTORY_VERSIONS;
 use super::version_gateway;
 use super::version_model::{History, NodeEdit, Target, Version, VersionSummary};
 use crate::common::errors::Error;
-use crate::graph::chunks::chunk_service::{self, EmbeddedChunk};
+use crate::graph::chunks::chunk_service;
 use crate::graph::node_gateway;
 use crate::graph::node_model::Node;
+use crate::retrieval::chunking::chunk_model::Chunk;
 use crate::retrieval::embedding::embedder::Embedder;
 
 /// What one change does to a node.
@@ -19,7 +20,7 @@ enum Change {
     Rewrite {
         title: String,
         body: String,
-        chunks: Vec<EmbeddedChunk>,
+        chunks: Vec<Chunk>,
     },
     Delete,
     Restore,
@@ -35,8 +36,9 @@ enum RequiredState {
 /// Changes to existing nodes.
 ///
 /// Every change names the revision it was made from and keeps the version it replaces.
-/// Nothing is saved when it fails, or when `is_cancelled` says between two chunks or
-/// after the writes that the caller gave up.
+/// Nothing is saved when it fails, or when `is_cancelled` says before the check or
+/// after the writes that the caller gave up. Rewritten chunks are embedded later by the
+/// [`IndexWorker`](crate::graph::indexing::index_worker::IndexWorker).
 #[derive(Clone)]
 pub struct VersionService {
     pool: PgPool,
@@ -148,7 +150,7 @@ impl VersionService {
         })
     }
 
-    /// The node, provided it can be rewritten; refuses early, before any embedding.
+    /// The node, provided it can be rewritten; refuses early, before any checking.
     async fn live_node(&self, target: Target) -> Result<Node, Error> {
         let node: Node = node_gateway::find_node(&self.pool, target.id)
             .await?
@@ -163,8 +165,8 @@ impl VersionService {
         (title, body): (String, String),
         mut is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<Node, Error> {
-        let chunks: Vec<EmbeddedChunk> =
-            chunk_service::embed_chunks(&self.embedder, &title, &body, &mut is_cancelled).await?;
+        let chunks: Vec<Chunk> =
+            chunk_service::prepare_chunks(&self.embedder, &title, &body, &mut is_cancelled).await?;
         let change: Change = Change::Rewrite {
             title,
             body,
@@ -213,7 +215,7 @@ impl VersionService {
         target: Target,
         change: Change,
     ) -> Result<Node, sqlx::Error> {
-        let (title, body, chunks): (String, String, Vec<EmbeddedChunk>) = match change {
+        let (title, body, chunks): (String, String, Vec<Chunk>) = match change {
             Change::Delete => {
                 return version_gateway::set_deleted(connection, target.id, true).await;
             }

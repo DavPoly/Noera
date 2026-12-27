@@ -18,6 +18,7 @@ use rmcp::object;
 use rmcp::service::{PeerRequestOptions, RequestHandle, RoleClient};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use support::index;
 use support::mcp_client::{Client, HeldEmbedder, call, connect, connect_with, error_text, output};
 use tokio::task::JoinHandle;
 
@@ -26,7 +27,8 @@ async fn create(client: &Client, title: &str, body: &str) -> Value {
     output(call(client, "create_node", note).await)["id"].clone()
 }
 
-async fn found_ids(client: &Client, query: &str) -> Vec<Value> {
+async fn found_ids(pool: &PgPool, client: &Client, query: &str) -> Vec<Value> {
+    index(pool).await;
     let found: Value = output(call(client, "search", json!({ "query": query })).await);
     let results: &Vec<Value> = found["results"].as_array().unwrap();
     results
@@ -41,7 +43,7 @@ async fn read(client: &Client, id: &Value) -> Value {
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn update_replaces_what_is_given_and_what_search_finds(pool: PgPool) {
-    let client: Client = connect(pool).await;
+    let client: Client = connect(pool.clone()).await;
     let id: Value = create(&client, "Boiler", "Serviced in March").await;
     let edit: Value = json!({ "id": id, "expected_revision": 1, "body": "Replaced by a heatpump" });
 
@@ -53,6 +55,7 @@ async fn update_replaces_what_is_given_and_what_search_finds(pool: PgPool) {
         (&node["title"], &node["body"]),
         (&"Boiler".into(), &"Replaced by a heatpump".into())
     );
+    index(&pool).await;
     let found: Value = output(call(&client, "search", json!({ "query": "heatpump" })).await);
     assert_eq!(found["results"][0]["chunk"], "Replaced by a heatpump");
     assert_eq!(found["results"].as_array().unwrap().len(), 1);
@@ -91,7 +94,7 @@ async fn stale_revision_is_refused_and_changes_nothing(pool: PgPool) {
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn deleted_note_leaves_search_until_restored(pool: PgPool) {
-    let client: Client = connect(pool).await;
+    let client: Client = connect(pool.clone()).await;
     let id: Value = create(&client, "Boiler", "Serviced").await;
 
     let deleted: Value = output(
@@ -104,7 +107,7 @@ async fn deleted_note_leaves_search_until_restored(pool: PgPool) {
     );
 
     assert_eq!(deleted["revision"], 2);
-    assert!(found_ids(&client, "boiler").await.is_empty());
+    assert!(found_ids(&pool, &client, "boiler").await.is_empty());
     assert_ne!(read(&client, &id).await["deleted_at"], Value::Null);
     let repeated: Value = json!({ "id": id, "expected_revision": 2 });
     let message: String = error_text(&call(&client, "delete_node", repeated).await);
@@ -129,7 +132,7 @@ async fn deleted_note_leaves_search_until_restored(pool: PgPool) {
         3
     );
     assert_eq!(
-        found_ids(&client, "boiler").await,
+        found_ids(&pool, &client, "boiler").await,
         std::slice::from_ref(&id)
     );
     let again: Value = json!({ "id": id, "expected_revision": 3 });
@@ -139,7 +142,7 @@ async fn deleted_note_leaves_search_until_restored(pool: PgPool) {
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn revert_brings_back_earlier_text_for_search(pool: PgPool) {
-    let client: Client = connect(pool).await;
+    let client: Client = connect(pool.clone()).await;
     let id: Value = create(&client, "Cake", "Lemon").await;
     let edit: Value = json!({ "id": id, "expected_revision": 1, "title": "Pie", "body": "Apple" });
     output(call(&client, "update_node", edit).await);
@@ -151,6 +154,7 @@ async fn revert_brings_back_earlier_text_for_search(pool: PgPool) {
         (&reverted["title"], &reverted["revision"]),
         (&"Cake".into(), &3.into())
     );
+    index(&pool).await;
     let found: Value = output(call(&client, "search", json!({ "query": "lemon" })).await);
     assert_eq!(found["results"][0]["chunk"], "Lemon");
     for revision in [3, 9] {
@@ -312,7 +316,7 @@ async fn broken_inputs_are_reported_as_tool_errors(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn change_that_lands_while_another_embeds_wins(pool: PgPool) {
+async fn change_that_lands_while_another_is_checked_wins(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
     let id: Value = create(&client, "Cake", "Lemon").await;
     let (embedder, has_started, release): (Arc<HeldEmbedder>, Receiver<()>, Sender<()>) =
@@ -340,7 +344,7 @@ async fn change_that_lands_while_another_embeds_wins(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn delete_that_lands_while_an_update_embeds_wins(pool: PgPool) {
+async fn delete_that_lands_while_an_update_is_checked_wins(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
     let id: Value = create(&client, "Cake", "Lemon").await;
     let (embedder, has_started, release): (Arc<HeldEmbedder>, Receiver<()>, Sender<()>) =

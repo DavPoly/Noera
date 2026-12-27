@@ -16,18 +16,36 @@ use super::WordEmbedder;
 
 pub type Client = RunningService<RoleClient, ()>;
 
-/// Says when it was asked to embed a document, then waits until it is released.
+#[derive(Clone, Copy, PartialEq)]
+enum Held {
+    Check,
+    Embedding,
+}
+
+/// Says when it was asked to check (or to embed) a document, then waits until released.
 pub struct HeldEmbedder {
+    held: Held,
     started: mpsc::Sender<()>,
     release: Mutex<mpsc::Receiver<()>>,
 }
 
 impl HeldEmbedder {
-    /// The embedder, the signal that it is embedding and the handle that releases it.
+    /// Holds a save while it checks: the embedder, the signal that it is checking and the
+    /// handle that releases it.
     pub fn new() -> (Arc<Self>, mpsc::Receiver<()>, mpsc::Sender<()>) {
+        Self::holding(Held::Check)
+    }
+
+    /// Holds the worker while it embeds, instead of the save.
+    pub fn indexing() -> (Arc<Self>, mpsc::Receiver<()>, mpsc::Sender<()>) {
+        Self::holding(Held::Embedding)
+    }
+
+    fn holding(held: Held) -> (Arc<Self>, mpsc::Receiver<()>, mpsc::Sender<()>) {
         let (started, has_started): (mpsc::Sender<()>, mpsc::Receiver<()>) = mpsc::channel();
         let (release, released): (mpsc::Sender<()>, mpsc::Receiver<()>) = mpsc::channel();
         let embedder: Arc<Self> = Arc::new(Self {
+            held,
             started,
             release: Mutex::new(released),
         });
@@ -40,9 +58,13 @@ impl Embedder for HeldEmbedder {
         "held-test-model"
     }
 
+    fn check_document(&self, _title: &str, _body: &str) -> Result<(), EmbeddingError> {
+        self.wait_at(Held::Check);
+        Ok(())
+    }
+
     fn embed_document(&self, title: &str, body: &str) -> Result<Vec<f32>, EmbeddingError> {
-        self.started.send(()).unwrap();
-        self.release.lock().unwrap().recv().unwrap();
+        self.wait_at(Held::Embedding);
         WordEmbedder.embed_document(title, body)
     }
 
@@ -51,13 +73,25 @@ impl Embedder for HeldEmbedder {
     }
 }
 
+impl HeldEmbedder {
+    fn wait_at(&self, stage: Held) {
+        if self.held == stage {
+            self.started.send(()).unwrap();
+            self.release.lock().unwrap().recv().unwrap();
+        }
+    }
+}
+
 pub async fn connect(pool: PgPool) -> Client {
     connect_with(pool, Arc::new(WordEmbedder)).await
 }
 
 pub async fn connect_with(pool: PgPool, embedder: Arc<dyn Embedder>) -> Client {
+    connect_to(ToolServer::new(pool, embedder)).await
+}
+
+pub async fn connect_to(server: ToolServer) -> Client {
     let (server_side, client_side): (DuplexStream, DuplexStream) = tokio::io::duplex(64 * 1024);
-    let server: ToolServer = ToolServer::new(pool, embedder);
     tokio::spawn(async move { server.serve(server_side).await.unwrap().waiting().await });
     ().serve(client_side).await.unwrap()
 }

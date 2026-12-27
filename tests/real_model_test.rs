@@ -11,6 +11,7 @@ use std::sync::Arc;
 use noera::common::config::Config;
 use noera::common::errors::EmbeddingError;
 use noera::graph::chunks::chunk_constants::{MAX_CHUNK_CHARS, MAX_HEADING_PATH_CHARS};
+use noera::graph::indexing::index_worker::IndexWorker;
 use noera::graph::node_constants::MAX_TITLE_CHARS;
 use noera::graph::node_model::NewNode;
 use noera::graph::node_service::NodeService;
@@ -40,6 +41,10 @@ async fn question_about_heating_finds_the_boiler_note(pool: PgPool) {
             NewNode::new("note".to_owned(), title.to_owned(), body.to_owned()).unwrap();
         nodes.create(node, || -> bool { false }).await.unwrap();
     }
+    IndexWorker::new(pool.clone(), embedder.clone())
+        .index_pending()
+        .await
+        .unwrap();
     let request: SearchRequest =
         SearchRequest::new("When was the heating last checked?".to_owned(), 5).unwrap();
 

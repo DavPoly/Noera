@@ -21,34 +21,38 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgConnection, PgPool};
 use std::future::Future;
 use std::pin::Pin;
-use support::WordEmbedder;
+use support::{WordEmbedder, index};
 use uuid::Uuid;
 
-/// Returns what it is given for every document.
-struct FixedEmbedder(Result<Vec<f32>, &'static str>);
+/// Refuses every document.
+struct RefusingEmbedder;
 
-impl Embedder for FixedEmbedder {
+impl Embedder for RefusingEmbedder {
     fn model_name(&self) -> &'static str {
-        "fixed-test-model"
+        WordEmbedder.model_name()
     }
 
-    fn embed_document(&self, _title: &str, _body: &str) -> Result<Vec<f32>, EmbeddingError> {
-        self.0
-            .clone()
-            .map_err(|reason: &str| -> EmbeddingError { EmbeddingError::Model(reason.to_owned()) })
+    fn check_document(&self, _title: &str, _body: &str) -> Result<(), EmbeddingError> {
+        Err(EmbeddingError::Model("no tokenizer".to_owned()))
     }
 
-    fn embed_query(&self, _query: &str) -> Result<Vec<f32>, EmbeddingError> {
-        self.embed_document("", "")
+    fn embed_document(&self, title: &str, body: &str) -> Result<Vec<f32>, EmbeddingError> {
+        WordEmbedder.embed_document(title, body)
+    }
+
+    fn embed_query(&self, query: &str) -> Result<Vec<f32>, EmbeddingError> {
+        WordEmbedder.embed_query(query)
     }
 }
 
 async fn save(pool: &PgPool, title: &str, body: &str) -> Node {
     let node: NewNode = NewNode::new("note".to_owned(), title.to_owned(), body.to_owned()).unwrap();
-    NodeService::new(pool.clone(), Arc::new(WordEmbedder))
+    let saved: Node = NodeService::new(pool.clone(), Arc::new(WordEmbedder))
         .create(node, || -> bool { false })
         .await
-        .unwrap()
+        .unwrap();
+    index(pool).await;
+    saved
 }
 
 async fn search(pool: &PgPool, query: &str, limit: u32) -> Vec<SearchHit> {
@@ -150,10 +154,9 @@ async fn unknown_type_saves_nothing(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn failed_embedding_saves_nothing(pool: PgPool) {
+async fn refused_document_saves_nothing(pool: PgPool) {
     let node: NewNode = NewNode::new("note".to_owned(), "Cake".to_owned(), String::new()).unwrap();
-    let service: NodeService =
-        NodeService::new(pool.clone(), Arc::new(FixedEmbedder(Err("no model"))));
+    let service: NodeService = NodeService::new(pool.clone(), Arc::new(RefusingEmbedder));
 
     let result: Result<Node, Error> = service.create(node, || -> bool { false }).await;
 
@@ -164,9 +167,11 @@ async fn failed_embedding_saves_nothing(pool: PgPool) {
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn failed_chunk_insert_rolls_back_the_node(pool: PgPool) {
     let node: NewNode = NewNode::new("note".to_owned(), "Cake".to_owned(), String::new()).unwrap();
-    // The column only takes vectors of 768 numbers.
-    let service: NodeService =
-        NodeService::new(pool.clone(), Arc::new(FixedEmbedder(Ok(vec![1.0]))));
+    sqlx::query("ALTER TABLE chunks ADD CONSTRAINT refuse_chunks CHECK (false)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let service: NodeService = NodeService::new(pool.clone(), Arc::new(WordEmbedder));
 
     let result: Result<Node, Error> = service.create(node, || -> bool { false }).await;
 

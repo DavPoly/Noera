@@ -16,13 +16,15 @@ use noera::graph::node_model::{NewNode, Node};
 use noera::graph::node_service::NodeService;
 use noera::graph::versioning::version_model::{NodeEdit, Target};
 use noera::graph::versioning::version_service::VersionService;
+use noera::mcp::tool_server::ToolServer;
 use noera::retrieval::embedding::embedder::Embedder;
 use noera::retrieval::search::search_model::{SearchHit, SearchRequest};
 use noera::retrieval::search::search_service::SearchService;
 use pgvector::Vector;
+use serde_json::json;
 use sqlx::PgPool;
 use support::WordEmbedder;
-use support::mcp_client::HeldEmbedder;
+use support::mcp_client::{Client, HeldEmbedder, call, connect_to};
 
 /// Content, whether it has a vector of the word model and why not.
 type State = (String, bool, Option<String>);
@@ -65,19 +67,14 @@ impl Embedder for NotANumberEmbedder {
     }
 }
 
-/// Saves a note and takes its vectors away again, so that its chunks are waiting.
+/// Saves a note, whose chunks then wait.
 async fn save_waiting(pool: &PgPool, body: &str) -> Node {
     let node: NewNode =
         NewNode::new("note".to_owned(), "Boiler".to_owned(), body.to_owned()).unwrap();
-    let saved: Node = NodeService::new(pool.clone(), Arc::new(WordEmbedder))
+    NodeService::new(pool.clone(), Arc::new(WordEmbedder))
         .create(node, || -> bool { false })
         .await
-        .unwrap();
-    sqlx::query("UPDATE chunks SET embedding = NULL")
-        .execute(pool)
-        .await
-        .unwrap();
-    saved
+        .unwrap()
 }
 
 async fn states(pool: &PgPool) -> Vec<State> {
@@ -181,7 +178,7 @@ async fn failure_is_stored_and_tried_again_only_when_asked(pool: PgPool) {
 async fn edit_while_embedding_leaves_no_stale_vector(pool: PgPool) {
     let node: Node = save_waiting(&pool, "Serviced").await;
     let (embedder, has_started, release): (Arc<HeldEmbedder>, Receiver<()>, Sender<()>) =
-        HeldEmbedder::new();
+        HeldEmbedder::indexing();
     let worker: IndexWorker = IndexWorker::new(pool.clone(), embedder);
     let embedding: tokio::task::JoinHandle<Result<bool, sqlx::Error>> =
         tokio::spawn(async move { worker.index_next().await });
@@ -198,8 +195,9 @@ async fn edit_while_embedding_leaves_no_stale_vector(pool: PgPool) {
         .unwrap();
     release.send(()).unwrap();
     embedding.await.unwrap().unwrap();
+    assert_eq!(states(&pool).await, [waiting("Replaced")]);
 
-    assert_eq!(states(&pool).await, [ready("Replaced")]);
+    index_with(&pool, Arc::new(WordEmbedder)).await;
     let stored: Vector = sqlx::query_scalar("SELECT embedding FROM chunks")
         .fetch_one(&pool)
         .await
@@ -239,7 +237,7 @@ async fn vector_the_database_refuses_does_not_block_the_next(pool: PgPool) {
 async fn second_worker_leaves_the_chunks_to_the_one_embedding(pool: PgPool) {
     save_waiting(&pool, "Serviced").await;
     let (embedder, has_started, release): (Arc<HeldEmbedder>, Receiver<()>, Sender<()>) =
-        HeldEmbedder::new();
+        HeldEmbedder::indexing();
     let first: IndexWorker = IndexWorker::new(pool.clone(), embedder);
     let second: IndexWorker = first.clone();
     let embedding: tokio::task::JoinHandle<Result<(), sqlx::Error>> =
@@ -258,7 +256,7 @@ async fn second_worker_leaves_the_chunks_to_the_one_embedding(pool: PgPool) {
 async fn running_worker_embeds_the_chunks_that_wait(pool: PgPool) {
     save_waiting(&pool, "# One\n\n# Two").await;
     let (embedder, has_started, release): (Arc<HeldEmbedder>, Receiver<()>, Sender<()>) =
-        HeldEmbedder::new();
+        HeldEmbedder::indexing();
 
     tokio::spawn(IndexWorker::new(pool.clone(), embedder).run());
 
@@ -272,5 +270,19 @@ async fn running_worker_embeds_the_chunks_that_wait(pool: PgPool) {
             .await
             .unwrap();
     assert!(first);
+    release.send(()).unwrap();
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn running_worker_embeds_what_is_saved_through_the_server(pool: PgPool) {
+    let (embedder, has_started, release): (Arc<HeldEmbedder>, Receiver<()>, Sender<()>) =
+        HeldEmbedder::indexing();
+    let server: ToolServer = ToolServer::new(pool, embedder);
+    tokio::spawn(server.index_worker().run());
+    let client: Client = connect_to(server).await;
+
+    call(&client, "create_node", json!({ "title": "a", "body": "b" })).await;
+
+    next_start(has_started).await;
     release.send(()).unwrap();
 }

@@ -21,22 +21,6 @@ use support::WordEmbedder;
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
-struct FailingEmbedder;
-
-impl Embedder for FailingEmbedder {
-    fn model_name(&self) -> &'static str {
-        "failing-test-model"
-    }
-
-    fn embed_document(&self, _title: &str, _body: &str) -> Result<Vec<f32>, EmbeddingError> {
-        Err(EmbeddingError::Model("no model".to_owned()))
-    }
-
-    fn embed_query(&self, _query: &str) -> Result<Vec<f32>, EmbeddingError> {
-        self.embed_document("", "")
-    }
-}
-
 /// Refuses every document at the check, before the model is used.
 struct RefusingEmbedder;
 
@@ -58,7 +42,7 @@ impl Embedder for RefusingEmbedder {
     }
 }
 
-/// Holds every caller until all of them are embedding, so their changes collide.
+/// Holds every caller until all of them are checking, so their changes collide.
 struct BarrierEmbedder(Barrier);
 
 impl Embedder for BarrierEmbedder {
@@ -66,8 +50,12 @@ impl Embedder for BarrierEmbedder {
         "barrier-test-model"
     }
 
-    fn embed_document(&self, title: &str, body: &str) -> Result<Vec<f32>, EmbeddingError> {
+    fn check_document(&self, _title: &str, _body: &str) -> Result<(), EmbeddingError> {
         self.0.wait();
+        Ok(())
+    }
+
+    fn embed_document(&self, title: &str, body: &str) -> Result<Vec<f32>, EmbeddingError> {
         WordEmbedder.embed_document(title, body)
     }
 
@@ -105,20 +93,6 @@ async fn stored(pool: &PgPool) -> (i32, String, bool, String, i64) {
     .fetch_one(pool)
     .await
     .unwrap()
-}
-
-#[sqlx::test(migrator = "MIGRATOR")]
-async fn failed_embedding_saves_no_change(pool: PgPool) {
-    let node: Node = save(&pool).await;
-    let before: (i32, String, bool, String, i64) = stored(&pool).await;
-    let service: VersionService = VersionService::new(pool.clone(), Arc::new(FailingEmbedder));
-
-    let result: Result<Node, Error> = service
-        .update(first_revision(&node), new_body(), || -> bool { false })
-        .await;
-
-    assert!(matches!(result, Err(Error::Embedding(_))));
-    assert_eq!(stored(&pool).await, before);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
