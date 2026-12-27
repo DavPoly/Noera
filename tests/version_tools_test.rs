@@ -19,13 +19,10 @@ use rmcp::service::{PeerRequestOptions, RequestHandle, RoleClient};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use support::embed;
-use support::mcp_client::{Client, HeldEmbedder, call, connect, connect_with, error_text, output};
+use support::mcp_client::{
+    Client, HeldEmbedder, call, connect, connect_with, create_id, error_text, output,
+};
 use tokio::task::JoinHandle;
-
-async fn create(client: &Client, title: &str, body: &str) -> Value {
-    let note: Value = json!({ "title": title, "body": body });
-    output(call(client, "create_node", note).await)["id"].clone()
-}
 
 async fn embed_and_find_ids(pool: &PgPool, client: &Client, query: &str) -> Vec<Value> {
     embed(pool).await;
@@ -44,7 +41,7 @@ async fn read(client: &Client, id: &Value) -> Value {
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn update_replaces_what_is_given_and_what_search_finds(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
-    let id: Value = create(&client, "Boiler", "Serviced in March").await;
+    let id: Value = create_id(&client, "Boiler", "Serviced in March").await;
     let edit: Value = json!({ "id": id, "expected_revision": 1, "body": "Replaced by a heatpump" });
 
     let updated: Value = output(call(&client, "update_node", edit).await);
@@ -64,7 +61,7 @@ async fn update_replaces_what_is_given_and_what_search_finds(pool: PgPool) {
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn stale_revision_is_refused_and_changes_nothing(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
-    let id: Value = create(&client, "Boiler", "private-content").await;
+    let id: Value = create_id(&client, "Boiler", "private-content").await;
     let before: Value = read(&client, &id).await;
 
     for (tool, arguments) in [
@@ -95,7 +92,7 @@ async fn stale_revision_is_refused_and_changes_nothing(pool: PgPool) {
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn deleted_note_leaves_search_until_restored(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
-    let id: Value = create(&client, "Boiler", "Serviced").await;
+    let id: Value = create_id(&client, "Boiler", "Serviced").await;
 
     let deleted: Value = output(
         call(
@@ -147,7 +144,7 @@ async fn deleted_note_leaves_search_until_restored(pool: PgPool) {
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn revert_brings_back_earlier_text_for_search(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
-    let id: Value = create(&client, "Cake", "Lemon").await;
+    let id: Value = create_id(&client, "Cake", "Lemon").await;
     let edit: Value = json!({ "id": id, "expected_revision": 1, "title": "Pie", "body": "Apple" });
     output(call(&client, "update_node", edit).await);
 
@@ -171,7 +168,7 @@ async fn revert_brings_back_earlier_text_for_search(pool: PgPool) {
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn history_lists_newest_first_and_reads_one_version(pool: PgPool) {
     let client: Client = connect(pool).await;
-    let id: Value = create(&client, "Cake", "Lemon").await;
+    let id: Value = create_id(&client, "Cake", "Lemon").await;
     let edit: Value = json!({ "id": id, "expected_revision": 1, "title": "Pie" });
     output(call(&client, "update_node", edit).await);
     output(
@@ -215,7 +212,7 @@ async fn history_lists_newest_first_and_reads_one_version(pool: PgPool) {
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn history_is_cut_at_the_version_limit(pool: PgPool) {
     let client: Client = connect(pool).await;
-    let id: Value = create(&client, "Cake", "Lemon").await;
+    let id: Value = create_id(&client, "Cake", "Lemon").await;
     for revision in 1..=MAX_HISTORY_VERSIONS {
         let edit: Value = json!({ "id": id, "expected_revision": revision, "title": "Cake" });
         output(call(&client, "update_node", edit).await);
@@ -235,9 +232,9 @@ async fn history_is_cut_at_the_version_limit(pool: PgPool) {
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn list_filters_by_state_and_type_newest_first(pool: PgPool) {
     let client: Client = connect(pool).await;
-    let first: Value = create(&client, "First", "").await;
-    let second: Value = create(&client, "Second", "").await;
-    let third: Value = create(&client, "Third", "").await;
+    let first: Value = create_id(&client, "First", "").await;
+    let second: Value = create_id(&client, "Second", "").await;
+    let third: Value = create_id(&client, "Third", "").await;
     output(
         call(
             &client,
@@ -293,7 +290,7 @@ async fn list_stops_at_the_cap_and_counts_all_matches(pool: PgPool) {
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn broken_inputs_are_reported_as_tool_errors(pool: PgPool) {
     let client: Client = connect(pool).await;
-    let id: Value = create(&client, "Cake", "").await;
+    let id: Value = create_id(&client, "Cake", "").await;
     let unknown: &str = "00000000-0000-0000-0000-000000000000";
 
     for (tool, arguments) in [
@@ -322,7 +319,7 @@ async fn broken_inputs_are_reported_as_tool_errors(pool: PgPool) {
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn change_that_lands_while_another_is_checked_wins(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
-    let id: Value = create(&client, "Cake", "Lemon").await;
+    let id: Value = create_id(&client, "Cake", "Lemon").await;
     let (embedder, has_started, release): (Arc<HeldEmbedder>, Receiver<()>, Sender<()>) =
         HeldEmbedder::holding_save();
     let slow: Client = connect_with(pool, embedder).await;
@@ -350,7 +347,7 @@ async fn change_that_lands_while_another_is_checked_wins(pool: PgPool) {
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn delete_that_lands_while_an_update_is_checked_wins(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
-    let id: Value = create(&client, "Cake", "Lemon").await;
+    let id: Value = create_id(&client, "Cake", "Lemon").await;
     let (embedder, has_started, release): (Arc<HeldEmbedder>, Receiver<()>, Sender<()>) =
         HeldEmbedder::holding_save();
     let slow: Client = connect_with(pool, embedder).await;
@@ -379,7 +376,7 @@ async fn delete_that_lands_while_an_update_is_checked_wins(pool: PgPool) {
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn cancelled_update_is_not_stored(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
-    let id: Value = create(&client, "Cake", "Lemon").await;
+    let id: Value = create_id(&client, "Cake", "Lemon").await;
     let before: Value = read(&client, &id).await;
     let (embedder, has_started, release): (Arc<HeldEmbedder>, Receiver<()>, Sender<()>) =
         HeldEmbedder::holding_save();

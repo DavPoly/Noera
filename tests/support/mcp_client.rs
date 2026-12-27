@@ -3,12 +3,12 @@
 use std::sync::{Arc, Mutex, mpsc};
 
 use noera::common::errors::EmbeddingError;
-use noera::mcp::tool_server::ToolServer;
+use noera::mcp::mcp_tool_server::McpToolServer;
 use noera::retrieval::embedding::embedder::Embedder;
 use rmcp::ServiceExt;
 use rmcp::model::{CallToolRequestParams, CallToolResult};
 use rmcp::service::{RoleClient, RunningService};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use tokio::io::DuplexStream;
 
@@ -88,10 +88,10 @@ pub async fn connect(pool: PgPool) -> Client {
 }
 
 pub async fn connect_with(pool: PgPool, embedder: Arc<dyn Embedder>) -> Client {
-    connect_to(ToolServer::new(pool, embedder)).await
+    connect_to(McpToolServer::new(pool, embedder)).await
 }
 
-pub async fn connect_to(server: ToolServer) -> Client {
+pub async fn connect_to(server: McpToolServer) -> Client {
     let (server_side, client_side): (DuplexStream, DuplexStream) = tokio::io::duplex(64 * 1024);
     tokio::spawn(async move { server.serve(server_side).await.unwrap().waiting().await });
     ().serve(client_side).await.unwrap()
@@ -114,4 +114,26 @@ pub fn output(result: CallToolResult) -> Value {
 pub fn error_text(result: &CallToolResult) -> String {
     assert_eq!(result.is_error, Some(true));
     result.content[0].as_text().unwrap().text.clone()
+}
+
+/// Saves a note and returns the answer.
+pub async fn create(client: &Client, title: &str, body: &str) -> Value {
+    let note: Value = json!({ "title": title, "body": body });
+    output(call(client, "create_node", note).await)
+}
+
+/// Saves a note and returns its id.
+pub async fn create_id(client: &Client, title: &str, body: &str) -> Value {
+    create(client, title, body).await["id"].clone()
+}
+
+/// Connects two notes by their ids.
+pub async fn link(client: &Client, from: &Value, to: &Value) {
+    let edge: Value = json!({ "from": from, "to": to, "relation": "cites" });
+    output(call(client, "connect", edge).await);
+}
+
+/// The answer to a search for "boiler".
+pub async fn search(client: &Client) -> Value {
+    output(call(client, "search", json!({ "query": "boiler" })).await)
 }

@@ -8,31 +8,23 @@ mod support;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use noera::common::database::MIGRATOR;
 use noera::graph::embedding_status::status_constants::MAX_LISTED_NOT_FULLY_EMBEDDED_NOTES;
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use support::mcp_client::{Client, call, connect, output};
+use support::mcp_client::{Client, call, connect, create, output, search};
 use support::{SwitchEmbedder, embed, embed_with};
-
-async fn create(client: &Client, title: &str) -> Value {
-    let note: Value = json!({ "title": title, "body": "Serviced" });
-    output(call(client, "create_node", note).await)
-}
-
-async fn search(client: &Client) -> Value {
-    output(call(client, "search", json!({ "query": "boiler" })).await)
-}
 
 async fn status(client: &Client, id: &Value) -> Value {
     let note: Value = output(call(client, "get_node", json!({ "id": id })).await);
     note["embedding_status"].clone()
 }
 
-#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+#[sqlx::test(migrator = "MIGRATOR")]
 async fn tools_report_a_note_as_pending_until_it_is_embedded(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
 
-    let created: Value = create(&client, "Boiler").await;
+    let created: Value = create(&client, "Boiler", "Serviced").await;
     let edit: Value = json!({ "id": created["id"], "expected_revision": 1, "body": "Fixed" });
     let updated: Value = output(call(&client, "update_node", edit).await);
 
@@ -57,14 +49,14 @@ async fn tools_report_a_note_as_pending_until_it_is_embedded(pool: PgPool) {
     assert_eq!(status(&client, &created["id"]).await["state"], "ready");
 }
 
-#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+#[sqlx::test(migrator = "MIGRATOR")]
 async fn tools_report_a_failed_note_with_its_reason_first(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
-    let failed: Value = create(&client, "Boiler").await;
+    let failed: Value = create(&client, "Boiler", "Serviced").await;
     let embedder: Arc<SwitchEmbedder> = Arc::default();
     embedder.0.store(true, Ordering::SeqCst);
     embed_with(&pool, embedder).await;
-    let waiting: Value = create(&client, "Cake").await;
+    let waiting: Value = create(&client, "Cake", "Serviced").await;
 
     let failure: Value = status(&client, &failed["id"]).await;
     let found: Value = search(&client).await;
@@ -81,14 +73,14 @@ async fn tools_report_a_failed_note_with_its_reason_first(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+#[sqlx::test(migrator = "MIGRATOR")]
 async fn list_of_notes_not_embedded_is_capped_and_leaves_out_deleted_ones(pool: PgPool) {
     let client: Client = connect(pool).await;
-    let deleted: Value = create(&client, "Gone").await;
+    let deleted: Value = create(&client, "Gone", "Serviced").await;
     let delete: Value = json!({ "id": deleted["id"], "expected_revision": 1 });
     output(call(&client, "delete_node", delete).await);
     for _ in 0..=MAX_LISTED_NOT_FULLY_EMBEDDED_NOTES {
-        create(&client, "Boiler").await;
+        create(&client, "Boiler", "Serviced").await;
     }
 
     let listed: Value = search(&client).await["not_fully_embedded"].clone();
@@ -98,10 +90,10 @@ async fn list_of_notes_not_embedded_is_capped_and_leaves_out_deleted_ones(pool: 
     assert_eq!(listed["total"], MAX_LISTED_NOT_FULLY_EMBEDDED_NOTES + 1);
 }
 
-#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+#[sqlx::test(migrator = "MIGRATOR")]
 async fn vector_of_another_model_is_not_reported_as_ready(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
-    let created: Value = create(&client, "Boiler").await;
+    let created: Value = create(&client, "Boiler", "Serviced").await;
     embed(&pool).await;
     sqlx::query("UPDATE chunks SET model = 'older-model'")
         .execute(&pool)

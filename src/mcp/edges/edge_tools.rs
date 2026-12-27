@@ -12,7 +12,7 @@ use super::edge_model::{
 };
 use crate::common::errors::{Error, ValidationError};
 use crate::graph::edges::edge_model::{ConnectionKey, NeighborRequest, Neighborhood, Note};
-use crate::mcp::tool_server::{ToolServer, parse_id, parse_uuid, report};
+use crate::mcp::mcp_tool_server::{McpToolServer, parse_id, parse_uuid, report};
 
 /// The id of one end. Text that is not a UUID cannot belong to any node.
 fn parse_end(tool: &'static str, end: &'static str, id: &str) -> Result<Uuid, String> {
@@ -38,7 +38,7 @@ fn parse_connection(
 }
 
 #[tool_router(router = edge_router, vis = "pub(in crate::mcp)")]
-impl ToolServer {
+impl McpToolServer {
     #[tool(
         description = CONNECT_DESCRIPTION,
         annotations(read_only_hint = false, destructive_hint = false, open_world_hint = false)
@@ -56,7 +56,7 @@ impl ToolServer {
             .transpose()
             .map_err(|error: ValidationError| -> String { report("connect", &error.into()) })?;
         let saved_note: Option<String> = self
-            .edges
+            .edge_service
             .connect(key, note, || -> bool { cancellation.is_cancelled() })
             .await
             .map_err(|error: Error| -> String { report("connect", &error) })?;
@@ -78,7 +78,7 @@ impl ToolServer {
     ) -> Result<Json<ConnectionOutput>, String> {
         let (key, connection): (ConnectionKey, ConnectionOutput) =
             parse_connection("disconnect", &input.from, &input.to, input.relation)?;
-        self.edges
+        self.edge_service
             .disconnect(key, || -> bool { cancellation.is_cancelled() })
             .await
             .map_err(|error: Error| -> String { report("disconnect", &error) })?;
@@ -98,7 +98,7 @@ impl ToolServer {
         let request: NeighborRequest = NeighborRequest::new(id, input.depth)
             .map_err(|error: ValidationError| -> String { report("neighbors", &error.into()) })?;
         let found: Neighborhood = self
-            .edges
+            .edge_service
             .neighbors(request)
             .await
             .map_err(|error: Error| -> String { report("neighbors", &error) })?;
