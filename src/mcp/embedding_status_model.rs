@@ -67,8 +67,10 @@ pub struct NotFullyEmbeddedNoteOutput {
     pub id: String,
     /// Name of the node.
     pub title: String,
-    /// `pending` or `failed`; `get_node` gives the reason of a failure.
+    /// `pending` or `failed`.
     pub state: EmbeddingStateName,
+    /// Why embedding failed, or null.
+    pub reason: Option<String>,
 }
 
 impl From<NotFullyEmbeddedNote> for NotFullyEmbeddedNoteOutput {
@@ -81,6 +83,7 @@ impl From<NotFullyEmbeddedNote> for NotFullyEmbeddedNoteOutput {
             id: note.id.to_string(),
             title: note.title,
             state,
+            reason: note.reason,
         }
     }
 }
@@ -106,7 +109,7 @@ fn default_page_limit() -> u32 {
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct ListNotFullyEmbeddedOutput {
     /// Failed ones first, then the latest change first.
-    pub notes: Vec<PagedNoteOutput>,
+    pub notes: Vec<NotFullyEmbeddedNoteOutput>,
     /// Number of such notes, on every page.
     pub total: i64,
     /// Number of notes skipped.
@@ -127,32 +130,6 @@ impl ListNotFullyEmbeddedOutput {
             total: listed.total,
             offset,
             next_offset: (end < listed.total).then_some(end),
-        }
-    }
-}
-
-/// One note of a page.
-#[derive(Debug, Serialize, JsonSchema)]
-pub struct PagedNoteOutput {
-    /// Identifier of the node.
-    pub id: String,
-    /// Name of the node.
-    pub title: String,
-    /// `pending` or `failed`, and why it failed.
-    #[serde(flatten)]
-    pub status: EmbeddingStatusOutput,
-}
-
-impl From<NotFullyEmbeddedNote> for PagedNoteOutput {
-    fn from(note: NotFullyEmbeddedNote) -> Self {
-        let state: EmbeddingState = match note.reason {
-            Some(reason) => EmbeddingState::Failed(reason),
-            None => EmbeddingState::Pending,
-        };
-        Self {
-            id: note.id.to_string(),
-            title: note.title,
-            status: state.into(),
         }
     }
 }

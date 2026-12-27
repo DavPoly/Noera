@@ -192,7 +192,8 @@ async fn tools_report_a_note_as_pending_until_it_is_embedded(pool: PgPool) {
     assert_eq!(updated["embedding_status"], pending);
     assert_eq!(status(&client, &created["id"]).await, pending);
     let listed: Value = json!({
-        "notes": [{ "id": created["id"], "title": "Boiler", "state": "pending" }],
+        "notes": [{ "id": created["id"], "title": "Boiler", "state": "pending",
+                    "reason": null }],
         "total": 1
     });
     assert_eq!(search(&client).await["not_fully_embedded"], listed);
@@ -225,8 +226,8 @@ async fn tools_report_a_failed_note_with_its_reason_first(pool: PgPool) {
     assert_eq!(
         found["not_fully_embedded"]["notes"],
         json!([
-            { "id": failed["id"], "title": "Boiler", "state": "failed" },
-            { "id": waiting["id"], "title": "Cake", "state": "pending" }
+            { "id": failed["id"], "title": "Boiler", "state": "failed", "reason": reason },
+            { "id": waiting["id"], "title": "Cake", "state": "pending", "reason": null }
         ])
     );
 }
