@@ -46,7 +46,10 @@ about \"heating\" can find a note about a boiler. Ask in a full sentence or a sh
 any language. Input: `query` (1 to 2000 characters, not blank) and optionally `limit` (1 to 20, \
 default 5). Returns `results`, best first, each with `node_id`, `type`, `title`, `chunk` and \
 `score` (cosine similarity, at most 1; higher is closer). A long node has several chunks and \
-can appear more than once. `not_fully_embedded` lists live notes not fully searchable yet: \
+can appear more than once. `related_unembedded_chunks` holds at most 5 chunks not embedded \
+yet, of the result notes or notes connected to them, each with `node_id`, `title`, \
+`heading_path`, `content` and `related_by` (`same_note` or `linked_note`); they were not \
+compared with the query, so judge their relevance. `not_fully_embedded` lists live notes not fully searchable yet: \
 `notes` (at most 10, with `id`, `title`, `state` and `reason`) and `total`; warn the user about `failed` \
 ones. The nearest chunks are returned even when none is relevant, so judge \
 each result. An empty list means there is nothing to search: nothing is saved yet, or every node \
@@ -58,6 +61,7 @@ mod tests {
     use super::*;
     use crate::graph::embedding_status::status_constants::MAX_LISTED_NOT_FULLY_EMBEDDED_NOTES;
     use crate::graph::node_constants::{DEFAULT_NODE_TYPE, MAX_BODY_CHARS, MAX_TITLE_CHARS};
+    use crate::graph::search_context::context_constants::MAX_RELATED_UNEMBEDDED_CHUNKS;
     use crate::retrieval::search::search_constants::{
         DEFAULT_RESULT_LIMIT, MAX_QUERY_CHARS, MAX_RESULT_LIMIT,
     };
@@ -88,6 +92,10 @@ mod tests {
             (
                 SEARCH_DESCRIPTION,
                 format!("at most {MAX_LISTED_NOT_FULLY_EMBEDDED_NOTES}"),
+            ),
+            (
+                SEARCH_DESCRIPTION,
+                format!("at most {MAX_RELATED_UNEMBEDDED_CHUNKS} chunks"),
             ),
         ] {
             assert!(description.contains(&claim), "missing: {claim}");

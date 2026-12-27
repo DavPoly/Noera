@@ -4,8 +4,10 @@ use std::sync::Arc;
 
 use pgvector::Vector;
 use sqlx::{PgPool, Postgres, Transaction};
+use uuid::Uuid;
 
-use super::context_model::SearchContext;
+use super::context_gateway;
+use super::context_model::{RelatedChunk, SearchContext};
 use crate::common::errors::Error;
 use crate::graph::embedding_status::status_gateway;
 use crate::graph::embedding_status::status_model::NotFullyEmbeddedNotes;
@@ -34,8 +36,9 @@ impl SearchContextService {
         }
     }
 
-    /// The closest chunks and the notes not fully searchable, both as of the same moment,
-    /// so that a note embedded meanwhile is not left out of both.
+    /// The closest chunks, the related chunks without a vector and the notes not fully
+    /// searchable, all as of the same moment, so that a note embedded meanwhile is not
+    /// left out of all three.
     ///
     /// # Errors
     ///
@@ -50,11 +53,18 @@ impl SearchContextService {
             .nearest(&mut snapshot, embedding, request.limit())
             .await?;
         let model: &str = self.embedder.model_name();
+        let result_ids: Vec<Uuid> = hits
+            .iter()
+            .map(|hit: &SearchHit| -> Uuid { hit.node_id })
+            .collect();
+        let related_unembedded_chunks: Vec<RelatedChunk> =
+            context_gateway::related_unembedded_chunks(&mut snapshot, &result_ids, model).await?;
         let not_fully_embedded: NotFullyEmbeddedNotes =
             status_gateway::not_fully_embedded_notes(&mut snapshot, model).await?;
         snapshot.commit().await?;
         Ok(SearchContext {
             hits,
+            related_unembedded_chunks,
             not_fully_embedded,
         })
     }

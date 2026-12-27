@@ -71,6 +71,17 @@ pub async fn embed_with(pool: &PgPool, embedder: Arc<dyn Embedder>) {
         .unwrap();
 }
 
+/// Takes the vector away from the chunks whose text is `LIKE` the pattern.
+// Not every test crate uses every helper.
+#[allow(dead_code)]
+pub async fn leave_unembedded(pool: &PgPool, pattern: &str) {
+    sqlx::query("UPDATE chunks SET embedding = NULL WHERE content LIKE $1")
+        .bind(pattern)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 fn word_vector(text: &str) -> Vec<f32> {
     let mut vector: Vec<f32> = vec![0.0_f32; DIMENSIONS];
     let lowercase: String = text.to_lowercase();
