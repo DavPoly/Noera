@@ -66,7 +66,12 @@ fn check_chunk(model: &dyn Embedder, title: &str, chunk: &Chunk) -> Result<(), E
 
 /// The chunks of a body, at least one and at most [`MAX_CHUNKS`].
 fn split_body(body: &str) -> Result<Vec<Chunk>, Error> {
-    let mut chunks: Vec<Chunk> = split_markdown(body, MIN_CHUNK_CHARS, MAX_CHUNK_CHARS);
+    let mut chunks: Vec<Chunk> = split_markdown(
+        body,
+        MIN_CHUNK_CHARS,
+        MAX_CHUNK_CHARS,
+        MAX_HEADING_PATH_CHARS,
+    );
     if chunks.len() > MAX_CHUNKS {
         return Err(Error::TooManyChunks {
             count: chunks.len(),

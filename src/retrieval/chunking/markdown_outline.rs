@@ -4,12 +4,20 @@ use std::ops::Range;
 
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
+/// A heading with a title.
+#[derive(Debug, Clone)]
+pub(super) struct Heading {
+    pub(super) level: HeadingLevel,
+    pub(super) title: String,
+}
+
 /// The text from one heading up to the next one.
 #[derive(Debug, Default)]
 pub(super) struct Section {
     pub(super) heading_path: Vec<String>,
-    /// How many titles of `heading_path` come from headings above the section's own.
-    pub(super) parent_titles: usize,
+    /// The headings above the section's own, outermost first, their titles opening
+    /// `heading_path`.
+    pub(super) parents: Vec<Heading>,
     pub(super) range: Range<usize>,
 }
 
@@ -41,7 +49,7 @@ pub(super) fn outline(body: &str) -> Vec<Section> {
     let text_start: usize = front_matter_len(body);
     let mut sections: Vec<Section> = Vec::new();
     let mut current: Section = Section::default();
-    let mut headings: Vec<(HeadingLevel, String)> = Vec::new();
+    let mut headings: Vec<Heading> = Vec::new();
     // Gathers all text since the last heading began, so it is that heading's title when it ends.
     let mut title: String = String::new();
     let mut depth: usize = 0;
@@ -60,11 +68,8 @@ pub(super) fn outline(body: &str) -> Vec<Section> {
             Event::End(tag) => {
                 depth -= 1;
                 if let (0, TagEnd::Heading(level)) = (depth, tag) {
-                    headings.retain(|(open, _): &(HeadingLevel, String)| -> bool { *open < level });
-                    headings.push((level, title.trim().to_owned()));
-                    current.heading_path = heading_path(&headings);
-                    let own_titles: usize = usize::from(!title.trim().is_empty());
-                    current.parent_titles = current.heading_path.len() - own_titles;
+                    let title: String = title.trim().to_owned();
+                    place(&mut current, &mut headings, Heading { level, title });
                 }
             }
             Event::Text(text) | Event::Code(text) => title.push_str(&text),
@@ -77,11 +82,27 @@ pub(super) fn outline(body: &str) -> Vec<Section> {
     sections
 }
 
-/// The titles of the open headings, outermost first, without the empty ones.
-fn heading_path(headings: &[(HeadingLevel, String)]) -> Vec<String> {
+/// Closes the headings that `heading` ends and gives its section the ones that stay open.
+fn place(section: &mut Section, headings: &mut Vec<Heading>, heading: Heading) {
+    headings.retain(|open: &Heading| -> bool { open.level < heading.level });
+    section.parents = titled(headings);
+    headings.push(heading);
+    section.heading_path = heading_path(headings);
+}
+
+/// The open headings that have a title.
+fn titled(headings: &[Heading]) -> Vec<Heading> {
     headings
         .iter()
-        .map(|(_, title): &(HeadingLevel, String)| -> String { title.clone() })
-        .filter(|title: &String| -> bool { !title.is_empty() })
+        .filter(|heading: &&Heading| -> bool { !heading.title.is_empty() })
+        .cloned()
+        .collect()
+}
+
+/// The titles of the open headings, outermost first, without the empty ones.
+fn heading_path(headings: &[Heading]) -> Vec<String> {
+    titled(headings)
+        .into_iter()
+        .map(|heading: Heading| -> String { heading.title })
         .collect()
 }

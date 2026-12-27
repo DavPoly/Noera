@@ -2,6 +2,8 @@
 
 use std::ops::Range;
 
+use super::markdown_outline::Heading;
+
 /// A part of the body that becomes a chunk, alone or with its neighbours.
 #[derive(Debug)]
 pub(super) struct Piece {
@@ -10,17 +12,19 @@ pub(super) struct Piece {
     /// Where the text begins, after that indentation.
     pub(super) text_start: usize,
     pub(super) heading_path: Vec<String>,
-    /// How many titles of the first section's path come from headings above its own.
-    pub(super) parent_titles: usize,
+    /// The headings above the first section's own.
+    pub(super) parents: Vec<Heading>,
     /// Pieces of a section that was cut are never merged.
     pub(super) is_whole_section: bool,
 }
 
-/// The number of characters that a chunk should have at least, and may have at most.
+/// The number of characters that a chunk should have at least, and may have at most, and the
+/// most that the titles of its added heading lines may have together.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Limits {
     pub(super) min_chars: usize,
     pub(super) max_chars: usize,
+    pub(super) added_titles_cap: usize,
 }
 
 /// Merges neighbouring pieces shorter than the minimum, those sharing the most headings first.
@@ -65,13 +69,45 @@ fn join_neighbours(pieces: Vec<Piece>, joins: impl Fn(&Piece, &Piece) -> bool) -
     joined
 }
 
-/// Whether the two fit in one chunk that loses no heading: a heading above the first piece
-/// is in neither text, so it has to be on the common path.
+/// Whether the two fit in one chunk, together with the heading lines it then needs.
 fn can_merge(body: &str, first: &Piece, next: &Piece, limits: Limits) -> bool {
-    first.is_whole_section
-        && next.is_whole_section
-        && first.parent_titles <= common_len(first, next)
-        && body[first.text_start..next.range.end].chars().count() <= limits.max_chars
+    if !first.is_whole_section || !next.is_whole_section {
+        return false;
+    }
+    let added: String = heading_lines(
+        &first.parents,
+        common_len(first, next),
+        limits.added_titles_cap,
+    );
+    // Behind added lines, the indentation is inside the text.
+    let start: usize = if added.is_empty() {
+        first.text_start
+    } else {
+        first.range.start
+    };
+    added.chars().count() + body[start..next.range.end].chars().count() <= limits.max_chars
+}
+
+/// Markdown lines for the `parents` that a heading path of `shared` titles does not carry,
+/// to be put before the chunk's text. When their titles have more than `max_chars` characters,
+/// the end is kept, as in an embedded title.
+///
+/// Only the first section of a chunk can need them: a heading that is above a later section
+/// and not in the text between them is above the first one too.
+pub(super) fn heading_lines(parents: &[Heading], shared: usize, max_chars: usize) -> String {
+    let mut room: usize = max_chars;
+    let mut lines: Vec<String> = Vec::new();
+    for heading in parents.get(shared..).unwrap_or_default().iter().rev() {
+        if room == 0 {
+            break;
+        }
+        let excess: usize = heading.title.chars().count().saturating_sub(room);
+        let kept: String = heading.title.chars().skip(excess).collect();
+        room -= kept.chars().count();
+        lines.push(format!("{} {kept}\n", "#".repeat(heading.level as usize)));
+    }
+    lines.reverse();
+    lines.concat()
 }
 
 /// The number of headings, from the outermost, that both pieces are under.

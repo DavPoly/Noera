@@ -4,7 +4,7 @@ use text_splitter::{Characters, MarkdownSplitter};
 
 use super::chunk_model::Chunk;
 use super::markdown_outline::{Section, line_start, outline};
-use super::section_merger::{Limits, Piece, merge_small};
+use super::section_merger::{Limits, Piece, heading_lines, merge_small};
 
 /// Splits a Markdown body into chunks.
 ///
@@ -15,24 +15,31 @@ use super::section_merger::{Limits, Piece, merge_small};
 /// `min_chars` of 0 gives every section its own chunk.
 ///
 /// The heading path of a shared chunk is the headings that all its sections are under; the
-/// other headings stay in its content. Sections are not shared when a heading would be in
-/// neither.
+/// other headings stay in its content. A heading above the first section that would be in
+/// neither is added as a line such as `## Title` before the content. At most
+/// `max_heading_chars` characters of such titles are added, keeping their end.
 ///
-/// Contents are slices of `body` in order, none of them blank, and together they hold all its
-/// non-whitespace text. `max_chars` limits the characters of a chunk's text. A chunk that
-/// begins a source line also keeps the spaces and tabs before it, and may be longer by that
-/// indentation. A `max_chars` of 0 allows no text at all, so it returns no chunks.
+/// Apart from added heading lines, contents are slices of `body` in order, none of them blank,
+/// and together they hold all its non-whitespace text. `max_chars` limits the characters of a
+/// chunk's text, added lines included. A chunk that is a slice beginning a source line also
+/// keeps the spaces and tabs before it, and may be longer by that indentation. A `max_chars`
+/// of 0 allows no text at all, so it returns no chunks.
 ///
 /// ```
 /// use noera::retrieval::chunking::chunk_model::Chunk;
 /// use noera::retrieval::chunking::split_markdown;
 ///
-/// let chunks: Vec<Chunk> = split_markdown("# Trip\n\n## Food\n\nRamen.", 50, 100);
+/// let chunks: Vec<Chunk> = split_markdown("# Trip\n\n## Food\n\nRamen.", 50, 100, 200);
 /// assert_eq!(chunks[0].heading_path, ["Trip"]);
 /// assert_eq!(chunks[0].content, "# Trip\n\n## Food\n\nRamen.");
 /// ```
 #[must_use]
-pub fn split_markdown(body: &str, min_chars: usize, max_chars: usize) -> Vec<Chunk> {
+pub fn split_markdown(
+    body: &str,
+    min_chars: usize,
+    max_chars: usize,
+    max_heading_chars: usize,
+) -> Vec<Chunk> {
     // The splitter panics on a limit of 0.
     if max_chars == 0 {
         return Vec::new();
@@ -45,12 +52,16 @@ pub fn split_markdown(body: &str, min_chars: usize, max_chars: usize) -> Vec<Chu
     let limits: Limits = Limits {
         min_chars,
         max_chars,
+        added_titles_cap: max_heading_chars,
     };
     merge_small(body, pieces, limits)
         .into_iter()
         .map(|piece: Piece| -> Chunk {
+            let shared: usize = piece.heading_path.len();
+            let mut content: String = heading_lines(&piece.parents, shared, max_heading_chars);
+            content.push_str(&body[piece.range]);
             Chunk {
-                content: body[piece.range].to_owned(),
+                content,
                 heading_path: piece.heading_path,
             }
         })
@@ -71,7 +82,7 @@ fn cut(body: &str, splitter: &MarkdownSplitter<Characters>, section: &Section) -
             range: line_start(body, text_start)..text_start + text.len(),
             text_start,
             heading_path: section.heading_path.clone(),
-            parent_titles: section.parent_titles,
+            parents: section.parents.clone(),
             is_whole_section: false,
         });
     }
@@ -105,6 +116,23 @@ mod tests {
         "- top\n    - second level item\n        - third\n\t- tabbed",
     ];
 
+    const HEADING_CHARS: usize = 200;
+
+    fn split(body: &str, min_chars: usize, max_chars: usize) -> Vec<Chunk> {
+        split_markdown(body, min_chars, max_chars, HEADING_CHARS)
+    }
+
+    /// The part of a content that is the next text of the body, without added heading lines.
+    fn slice_of<'a>(content: &'a str, rest: &str) -> &'a str {
+        let mut slice: &str = content;
+        while !rest.trim_start().starts_with(slice.trim_start()) {
+            let line_end: Option<usize> = slice.find('\n');
+            assert!(line_end.is_some(), "{content:?} is out of order");
+            slice = &slice[line_end.unwrap_or_default() + 1..];
+        }
+        slice
+    }
+
     fn visible(text: &str) -> String {
         text.chars()
             .filter(|character: &char| -> bool { !character.is_whitespace() })
@@ -118,30 +146,28 @@ mod tests {
     }
 
     fn assert_chunks_keep_the_body(body: &str, min_chars: usize, max_chars: usize) {
-        let chunks: Vec<Chunk> = split_markdown(body, min_chars, max_chars);
+        let chunks: Vec<Chunk> = split(body, min_chars, max_chars);
         let mut rest: &str = body;
+        let mut joined: String = String::new();
         for chunk in &chunks {
-            let content: &str = chunk.content.as_str();
-            let text: &str = content.trim_start();
+            let text: &str = chunk.content.trim_start();
             assert!(!text.is_empty(), "blank chunk for {body:?} at {max_chars}");
             assert!(
                 text.chars().count() <= max_chars,
-                "{content:?} exceeds {max_chars}"
+                "{text:?} exceeds {max_chars}"
             );
-            let found: Option<usize> = rest.find(content);
-            assert!(found.is_some(), "{content:?} is out of order in {body:?}");
+            let slice: &str = slice_of(&chunk.content, rest);
+            let found: Option<usize> = rest.find(slice);
+            assert!(found.is_some(), "{slice:?} is out of order in {body:?}");
             let start: usize = body.len() - rest.len() + found.unwrap_or_default();
             assert_eq!(
                 line_start(body, start),
                 start,
-                "{content:?} lost its indentation"
+                "{slice:?} lost its indentation"
             );
-            rest = &rest[found.unwrap_or_default() + content.len()..];
+            rest = &rest[found.unwrap_or_default() + slice.len()..];
+            joined.push_str(&visible(slice));
         }
-        let joined: String = chunks
-            .iter()
-            .map(|chunk: &Chunk| -> String { visible(&chunk.content) })
-            .collect();
         assert_eq!(
             joined,
             visible(body),
@@ -150,14 +176,14 @@ mod tests {
     }
 
     fn contents(body: &str, min_chars: usize, max_chars: usize) -> Vec<String> {
-        split_markdown(body, min_chars, max_chars)
+        split(body, min_chars, max_chars)
             .into_iter()
             .map(|chunk: Chunk| -> String { chunk.content })
             .collect()
     }
 
     fn paths(body: &str, min_chars: usize, max_chars: usize) -> Vec<Vec<String>> {
-        split_markdown(body, min_chars, max_chars)
+        split(body, min_chars, max_chars)
             .into_iter()
             .map(|chunk: Chunk| -> Vec<String> { chunk.heading_path })
             .collect()
@@ -268,7 +294,7 @@ mod tests {
 
     #[test]
     fn returns_nothing_when_no_character_is_allowed() {
-        assert!(split_markdown("text", 0, 0).is_empty());
+        assert!(split("text", 0, 0).is_empty());
     }
 
     #[test]
@@ -294,7 +320,7 @@ mod tests {
             .map(|_| -> String { section(2, "Day", 90) })
             .collect();
 
-        let chunks: Vec<Chunk> = split_markdown(&body, 500, 1500);
+        let chunks: Vec<Chunk> = split(&body, 500, 1500);
 
         assert!(chunks.len() <= 8, "{}", chunks.len());
         for chunk in &chunks {
@@ -336,7 +362,7 @@ mod tests {
     fn a_shared_chunk_keeps_the_headings_outside_its_common_path() {
         let body: &str = "# Trip\n\n## Food\n\nRamen.\n\n# Home\n\nTea.";
 
-        let chunks: Vec<Chunk> = split_markdown(body, 500, 1500);
+        let chunks: Vec<Chunk> = split(body, 500, 1500);
 
         assert_eq!(chunks.len(), 1);
         assert!(chunks[0].heading_path.is_empty());
@@ -344,17 +370,49 @@ mod tests {
     }
 
     #[test]
-    fn does_not_merge_when_a_parent_heading_would_be_lost() {
-        let body: String = [
-            section(1, "Trip", 1490),
-            section(2, "Food", 100),
-            section(1, "Home", 100),
-        ]
-        .concat();
+    fn adds_the_parent_heading_that_a_shared_chunk_would_lose() {
+        let trip: String = section(1, "Trip to Japan", 1400);
+        let food: String = section(2, "Food", 100);
+        let home: String = section(1, "Home", 100);
 
-        let paths: Vec<Vec<String>> = paths(&body, 500, 1500);
+        let body: String = [trip.as_str(), &food, &home].concat();
 
-        assert_eq!(paths, [vec!["Trip"], vec!["Trip", "Food"], vec!["Home"]]);
+        let expected: String = format!("# Trip to Japan\n{food}{}", home.trim());
+        assert_eq!(contents(&body, 500, 1500)[1], expected);
+        assert_eq!(
+            paths(&body, 500, 1500),
+            [vec!["Trip to Japan".to_owned()], vec![]]
+        );
+    }
+
+    #[test]
+    fn adds_every_lost_level_and_no_heading_that_the_text_has() {
+        let body: &str = "# A\n\nlong long long long\n\n## B\n\n### C\n\nc\n\n## D\n\n# E";
+
+        let found: Vec<String> = contents(body, 15, 30);
+
+        assert_eq!(found[1], "# A\n## B\n\n### C\n\nc\n\n## D\n\n# E");
+    }
+
+    #[test]
+    fn does_not_merge_when_the_added_heading_would_not_fit() {
+        let body: &str = "# Trip\n\nlong long\n\n## Food\n\n# Home";
+
+        assert_eq!(contents(body, 15, 21)[1..], ["## Food", "# Home"]);
+        assert_eq!(contents(body, 15, 22)[1..], ["# Trip\n## Food\n\n# Home"]);
+    }
+
+    #[test]
+    fn cuts_added_titles_from_the_start() {
+        let body: &str = "# Outer\n\n## Inner\n\ntext text text text text text\n\n### a\n\n# b";
+
+        let chunks: Vec<Chunk> = split_markdown(body, 10, 40, 7);
+
+        let last: Option<&Chunk> = chunks.last();
+        assert_eq!(
+            last.map(|chunk: &Chunk| -> &str { &chunk.content }),
+            Some("# er\n## Inner\n### a\n\n# b")
+        );
     }
 
     #[test]
@@ -372,7 +430,7 @@ mod tests {
         for heading in ["# a\n", "## a\n\nb\n\n", "# a\n## b\n### c\n"] {
             let body: String = heading.repeat(20_000 / heading.len());
 
-            let count: usize = split_markdown(&body, 500, 1500).len();
+            let count: usize = split(&body, 500, 1500).len();
 
             assert!(count <= 40, "{count} chunks of {heading:?}");
         }
