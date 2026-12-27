@@ -72,8 +72,8 @@ Tools:
 - `search {query, limit = 5, max 20}` returns node_id, type, title, passage,
   score (cosine similarity)
 
-Limits: title 1 to 200 characters, body up to 2000 (until passages are
-split), query 1 to 2000, at most 2400 tokens per embedded text.
+Limits: title 1 to 200 characters, body up to 20,000, query
+1 to 2000, at most 2400 tokens per embedded text.
 
 Embedder: an interface with `model_name`, `embed_document(title, body)` and
 `embed_query(query)`. Real implementation: EmbeddingGemma 2 through
@@ -207,6 +207,8 @@ migration.
 - `list_nodes` refuses an unknown type; `revert_node` accepts only an earlier
   revision.
 - Pull requests after pull request 2 are kept to about 400 changed lines.
+- Notes are saved as passages (`chunks.heading_path`), at most 100 per note, so
+  the body limit is 20,000 characters again.
 
 ## Later
 
