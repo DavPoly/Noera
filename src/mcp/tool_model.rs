@@ -8,6 +8,7 @@ use super::embedding_status_model::{EmbeddingStatusOutput, NotFullyEmbeddedOutpu
 use crate::graph::embedding_status::status_model::EmbeddingState;
 use crate::graph::node_constants::{DEFAULT_NODE_TYPE, MAX_BODY_CHARS, MAX_TITLE_CHARS};
 use crate::graph::node_model::Node;
+use crate::graph::search_context::context_model::SearchContext;
 use crate::retrieval::search::search_constants::{
     DEFAULT_RESULT_LIMIT, MAX_QUERY_CHARS, MAX_RESULT_LIMIT,
 };
@@ -138,6 +139,15 @@ pub struct SearchOutput {
     pub results: Vec<SearchResultOutput>,
     /// Notes that are missing from the search, wholly or in part.
     pub not_fully_embedded: NotFullyEmbeddedOutput,
+}
+
+impl From<SearchContext> for SearchOutput {
+    fn from(context: SearchContext) -> Self {
+        Self {
+            results: context.hits.into_iter().map(Into::into).collect(),
+            not_fully_embedded: context.not_fully_embedded.into(),
+        }
+    }
 }
 
 /// One result of `search`.

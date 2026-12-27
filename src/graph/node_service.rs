@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::chunks::chunk_service;
 use super::embedding_status::status_gateway;
-use super::embedding_status::status_model::{EmbeddingState, NotFullyEmbeddedNotes};
+use super::embedding_status::status_model::EmbeddingState;
 use super::node_gateway;
 use super::node_model::{ListRequest, NewNode, Node, NodeList, NodeSummary};
 use super::node_types::type_gateway;
@@ -86,16 +86,6 @@ impl NodeService {
     pub async fn embedding_state(&self, id: Uuid) -> Result<EmbeddingState, Error> {
         let model: &str = self.embedder.model_name();
         Ok(status_gateway::node_state(&self.pool, id, model).await?)
-    }
-
-    /// The live nodes that `search` cannot fully see yet.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Error::Database`].
-    pub async fn not_fully_embedded_notes(&self) -> Result<NotFullyEmbeddedNotes, Error> {
-        let model: &str = self.embedder.model_name();
-        Ok(status_gateway::not_fully_embedded_notes(&self.pool, model).await?)
     }
 
     /// The newest live or deleted nodes up to the cap, latest change first, and the count

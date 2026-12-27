@@ -1,7 +1,7 @@
 //! SQL for how far notes are embedded. A vector made by another model does not count.
 
 use sqlx::postgres::PgRow;
-use sqlx::{FromRow, PgPool, Row};
+use sqlx::{FromRow, PgConnection, PgPool, Row};
 use uuid::Uuid;
 
 use super::status_constants::MAX_LISTED_NOT_FULLY_EMBEDDED_NOTES;
@@ -38,7 +38,7 @@ pub async fn node_state(
 ///
 /// Returns an error when the query fails.
 pub async fn not_fully_embedded_notes(
-    pool: &PgPool,
+    connection: &mut PgConnection,
     model: &str,
 ) -> Result<NotFullyEmbeddedNotes, sqlx::Error> {
     // The window counts every node before the limit cuts the list.
@@ -52,7 +52,7 @@ pub async fn not_fully_embedded_notes(
     )
     .bind(model)
     .bind(i64::from(MAX_LISTED_NOT_FULLY_EMBEDDED_NOTES))
-    .fetch_all(pool)
+    .fetch_all(connection)
     .await?;
     let total: i64 = match rows.first() {
         Some(row) => row.try_get("total")?,
