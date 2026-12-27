@@ -1,6 +1,6 @@
 //! `EmbeddingGemma` 2, run on the CPU through `fastembed`.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use candle_core::{DType, Device};
 use fastembed::EmbeddingGemma2TextEmbedding;
@@ -13,10 +13,7 @@ use super::embedding_constants::{
 use super::token_counter::TokenCounter;
 use crate::common::errors::EmbeddingError;
 
-struct LoadedModel {
-    model: EmbeddingGemma2TextEmbedding,
-    counter: TokenCounter,
-}
+struct LoadedModel(EmbeddingGemma2TextEmbedding);
 
 impl LoadedModel {
     fn from_hub() -> Result<Self, EmbeddingError> {
@@ -32,10 +29,7 @@ impl LoadedModel {
         })?;
         // The library only warns when the file that defines the prompts is missing.
         single_vector(model.embed_with_prompt(&[PROBE_QUERY], Some(QUERY_PROMPT_NAME)))?;
-        Ok(Self {
-            model,
-            counter: TokenCounter::from_cache()?,
-        })
+        Ok(Self(model))
     }
 }
 
@@ -45,6 +39,8 @@ impl LoadedModel {
 #[derive(Default)]
 pub struct GemmaEmbedder {
     model: Mutex<Option<LoadedModel>>,
+    /// Apart from the model, so that a check never waits for an embedding.
+    counter: Mutex<Option<Arc<TokenCounter>>>,
 }
 
 impl GemmaEmbedder {
@@ -55,7 +51,18 @@ impl GemmaEmbedder {
     /// Returns [`EmbeddingError`] when the download or the load fails, or the model cannot
     /// embed a query. A later call tries again.
     pub fn load(&self) -> Result<(), EmbeddingError> {
-        self.with_model(|_: &LoadedModel| -> Result<(), EmbeddingError> { Ok(()) })
+        self.with_model(|_: &LoadedModel| -> Result<(), EmbeddingError> { Ok(()) })?;
+        self.cached_counter().map(|_: Arc<TokenCounter>| -> () {})
+    }
+
+    fn cached_counter(&self) -> Result<Arc<TokenCounter>, EmbeddingError> {
+        let mut slot: MutexGuard<Option<Arc<TokenCounter>>> =
+            self.counter.lock().unwrap_or_else(PoisonError::into_inner);
+        let counter: Arc<TokenCounter> = match slot.take() {
+            Some(counter) => counter,
+            None => Arc::new(TokenCounter::from_cache()?),
+        };
+        Ok(Arc::clone(slot.insert(counter)))
     }
 
     fn with_model<T>(
@@ -77,26 +84,45 @@ impl Embedder for GemmaEmbedder {
         MODEL_REPOSITORY
     }
 
+    fn check_document(&self, title: &str, body: &str) -> Result<(), EmbeddingError> {
+        let counter: Arc<TokenCounter> = if let Ok(counter) = self.cached_counter() {
+            counter
+        } else {
+            // Loading the model downloads the tokenizer when it is not cached yet.
+            self.load()?;
+            self.cached_counter()?
+        };
+        let text: String = format!("{}{body}", document_prefix(title));
+        counter.ensure_fits(&text, MAX_INPUT_TOKENS)
+    }
+
     fn embed_document(&self, title: &str, body: &str) -> Result<Vec<f32>, EmbeddingError> {
-        let prefix: String = format!("{DOCUMENT_TITLE_PREFIX}{title}{DOCUMENT_TEXT_SEPARATOR}");
+        let prefix: String = document_prefix(title);
         self.with_model(|loaded: &LoadedModel| -> Result<Vec<f32>, EmbeddingError> {
             let text: String = format!("{prefix}{body}");
-            loaded.counter.ensure_fits(&text, MAX_INPUT_TOKENS)?;
-            single_vector(loaded.model.embed_with_prompt_text(&[body], &prefix))
+            self.cached_counter()?
+                .ensure_fits(&text, MAX_INPUT_TOKENS)?;
+            single_vector(loaded.0.embed_with_prompt_text(&[body], &prefix))
         })
     }
 
     fn embed_query(&self, query: &str) -> Result<Vec<f32>, EmbeddingError> {
         self.with_model(|loaded: &LoadedModel| -> Result<Vec<f32>, EmbeddingError> {
             // The model adds its query prompt, for which room is reserved.
-            loaded.counter.ensure_fits(query, MAX_INPUT_TOKENS)?;
+            self.cached_counter()?
+                .ensure_fits(query, MAX_INPUT_TOKENS)?;
             single_vector(
                 loaded
-                    .model
+                    .0
                     .embed_with_prompt(&[query], Some(QUERY_PROMPT_NAME)),
             )
         })
     }
+}
+
+/// What comes before the body of a document.
+fn document_prefix(title: &str) -> String {
+    format!("{DOCUMENT_TITLE_PREFIX}{title}{DOCUMENT_TEXT_SEPARATOR}")
 }
 
 fn single_vector(

@@ -32,6 +32,10 @@ impl Embedder for FixedEmbedder {
         "fixed-test-model"
     }
 
+    fn check_document(&self, _title: &str, _body: &str) -> Result<(), EmbeddingError> {
+        Ok(())
+    }
+
     fn embed_document(&self, _title: &str, _body: &str) -> Result<Vec<f32>, EmbeddingError> {
         self.0
             .clone()

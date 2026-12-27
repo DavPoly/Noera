@@ -28,6 +28,10 @@ impl Embedder for FailingEmbedder {
         "failing-test-model"
     }
 
+    fn check_document(&self, _title: &str, _body: &str) -> Result<(), EmbeddingError> {
+        Ok(())
+    }
+
     fn embed_document(&self, _title: &str, _body: &str) -> Result<Vec<f32>, EmbeddingError> {
         Err(EmbeddingError::Model("no model".to_owned()))
     }
@@ -37,12 +41,37 @@ impl Embedder for FailingEmbedder {
     }
 }
 
+/// Refuses every document at the check, before the model is used.
+struct RefusingEmbedder;
+
+impl Embedder for RefusingEmbedder {
+    fn model_name(&self) -> &'static str {
+        "refusing-test-model"
+    }
+
+    fn check_document(&self, _title: &str, _body: &str) -> Result<(), EmbeddingError> {
+        Err(EmbeddingError::Model("no tokenizer".to_owned()))
+    }
+
+    fn embed_document(&self, title: &str, body: &str) -> Result<Vec<f32>, EmbeddingError> {
+        WordEmbedder.embed_document(title, body)
+    }
+
+    fn embed_query(&self, query: &str) -> Result<Vec<f32>, EmbeddingError> {
+        WordEmbedder.embed_query(query)
+    }
+}
+
 /// Holds every caller until all of them are embedding, so their changes collide.
 struct BarrierEmbedder(Barrier);
 
 impl Embedder for BarrierEmbedder {
     fn model_name(&self) -> &'static str {
         "barrier-test-model"
+    }
+
+    fn check_document(&self, _title: &str, _body: &str) -> Result<(), EmbeddingError> {
+        Ok(())
     }
 
     fn embed_document(&self, title: &str, body: &str) -> Result<Vec<f32>, EmbeddingError> {
@@ -91,6 +120,20 @@ async fn failed_embedding_saves_no_change(pool: PgPool) {
     let node: Node = save(&pool).await;
     let before: (i32, String, bool, String, i64) = stored(&pool).await;
     let service: VersionService = VersionService::new(pool.clone(), Arc::new(FailingEmbedder));
+
+    let result: Result<Node, Error> = service
+        .update(first_revision(&node), new_body(), || -> bool { false })
+        .await;
+
+    assert!(matches!(result, Err(Error::Embedding(_))));
+    assert_eq!(stored(&pool).await, before);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn refused_document_saves_no_change(pool: PgPool) {
+    let node: Node = save(&pool).await;
+    let before: (i32, String, bool, String, i64) = stored(&pool).await;
+    let service: VersionService = VersionService::new(pool.clone(), Arc::new(RefusingEmbedder));
 
     let result: Result<Node, Error> = service
         .update(first_revision(&node), new_body(), || -> bool { false })

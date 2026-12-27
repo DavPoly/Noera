@@ -34,12 +34,16 @@ impl Embedder for RecordingEmbedder {
         WordEmbedder.model_name()
     }
 
-    fn embed_document(&self, title: &str, body: &str) -> Result<Vec<f32>, EmbeddingError> {
-        let document: (String, String) = (title.to_owned(), body.to_owned());
-        self.0.lock().unwrap().push(document);
+    fn check_document(&self, _title: &str, body: &str) -> Result<(), EmbeddingError> {
         if body.contains(DENSE) {
             return Err(EmbeddingError::TooLong { tokens: 2, max: 1 });
         }
+        Ok(())
+    }
+
+    fn embed_document(&self, title: &str, body: &str) -> Result<Vec<f32>, EmbeddingError> {
+        let document: (String, String) = (title.to_owned(), body.to_owned());
+        self.0.lock().unwrap().push(document);
         WordEmbedder.embed_document(title, body)
     }
 
@@ -198,15 +202,17 @@ async fn a_refused_later_chunk_saves_nothing(pool: PgPool) {
     let body: String = format!("first\n\n# {DENSE}");
     let new: NewNode = NewNode::new("note".to_owned(), "a".to_owned(), body).unwrap();
 
-    let result: Result<Node, Error> =
-        NodeService::new(pool.clone(), Arc::<RecordingEmbedder>::default())
-            .create(new, || -> bool { false })
-            .await;
+    let embedder: Arc<RecordingEmbedder> = Arc::default();
+
+    let result: Result<Node, Error> = NodeService::new(pool.clone(), embedder.clone())
+        .create(new, || -> bool { false })
+        .await;
 
     assert!(matches!(
         result,
         Err(Error::Embedding(EmbeddingError::ChunkTooLong { .. }))
     ));
+    assert!(embedder.0.lock().unwrap().is_empty());
     let saved: i64 = sqlx::query_scalar("SELECT count(*) FROM nodes")
         .fetch_one(&pool)
         .await

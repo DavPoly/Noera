@@ -21,15 +21,15 @@ pub(crate) struct EmbeddedChunk {
     embedding: Vector,
 }
 
-/// Splits a body and embeds each chunk, one model call each.
+/// Splits a body, checks every chunk, then embeds each one, one model call each.
 ///
 /// A body with nothing to split gives one empty chunk, so that the title can be found.
 ///
 /// # Errors
 ///
-/// Returns [`Error::TooManyChunks`] before anything is embedded, [`Error::Embedding`],
-/// or [`Error::Cancelled`] when `is_cancelled` says between two chunks that the caller
-/// gave up.
+/// Returns [`Error::TooManyChunks`] or [`Error::Embedding`] before anything is embedded,
+/// [`Error::Embedding`] when embedding fails, or [`Error::Cancelled`] when `is_cancelled`
+/// says between two chunks that the caller gave up.
 pub(crate) async fn embed_chunks(
     embedder: &Arc<dyn Embedder>,
     title: &str,
@@ -37,7 +37,7 @@ pub(crate) async fn embed_chunks(
     // Borrowed mutably so that the future stays `Send` without the closure being `Sync`.
     is_cancelled: &mut (impl Fn() -> bool + Send),
 ) -> Result<Vec<EmbeddedChunk>, Error> {
-    let chunks: Vec<Chunk> = split_body(body)?;
+    let chunks: Vec<Chunk> = prepare_chunks(embedder, title, body).await?;
     let mut ready: Vec<EmbeddedChunk> = Vec::with_capacity(chunks.len());
     for chunk in chunks {
         if is_cancelled() {
@@ -46,6 +46,42 @@ pub(crate) async fn embed_chunks(
         ready.push(embed_chunk(embedder, title, chunk).await?);
     }
     Ok(ready)
+}
+
+/// Splits a body and checks that each chunk can be embedded, without the model.
+async fn prepare_chunks(
+    embedder: &Arc<dyn Embedder>,
+    title: &str,
+    body: &str,
+) -> Result<Vec<Chunk>, Error> {
+    let chunks: Vec<Chunk> = split_body(body)?;
+    let title: String = title.to_owned();
+    let checked: Vec<Chunk> = run_blocking(
+        embedder,
+        move |model: &dyn Embedder| -> Result<Vec<Chunk>, EmbeddingError> {
+            for chunk in &chunks {
+                check_chunk(model, &title, chunk)?;
+            }
+            Ok(chunks)
+        },
+    )
+    .await?;
+    Ok(checked)
+}
+
+fn check_chunk(model: &dyn Embedder, title: &str, chunk: &Chunk) -> Result<(), EmbeddingError> {
+    let (heading_title, text): (String, String) =
+        embedded_document(title, &chunk.heading_path, &chunk.content);
+    model
+        .check_document(&heading_title, &text)
+        .map_err(|error: EmbeddingError| -> EmbeddingError {
+            match error {
+                EmbeddingError::TooLong { tokens, max } => {
+                    EmbeddingError::ChunkTooLong { tokens, max }
+                }
+                other => other,
+            }
+        })
 }
 
 /// The chunks of a body, at least one and at most [`MAX_CHUNKS`].
@@ -72,26 +108,26 @@ async fn embed_chunk(
     title: &str,
     chunk: Chunk,
 ) -> Result<EmbeddedChunk, Error> {
-    let heading_title: String = embedded_title(title, &chunk.heading_path);
-    // Indentation can exceed the chunk limit, so it is not embedded.
-    let text: String = chunk.content.trim_start().to_owned();
+    let (heading_title, text): (String, String) =
+        embedded_document(title, &chunk.heading_path, &chunk.content);
     let embedding: Vec<f32> = run_blocking(
         embedder,
         move |model: &dyn Embedder| -> Result<Vec<f32>, EmbeddingError> {
             model.embed_document(&heading_title, &text)
         },
     )
-    .await
-    .map_err(|error: EmbeddingError| -> EmbeddingError {
-        match error {
-            EmbeddingError::TooLong { tokens, max } => EmbeddingError::ChunkTooLong { tokens, max },
-            other => other,
-        }
-    })?;
+    .await?;
     Ok(EmbeddedChunk {
         chunk,
         embedding: Vector::from(embedding),
     })
+}
+
+/// The title and text that are embedded for a chunk.
+fn embedded_document(title: &str, heading_path: &[String], content: &str) -> (String, String) {
+    // Indentation can exceed the chunk limit, so it is not embedded.
+    let text: String = content.trim_start().to_owned();
+    (embedded_title(title, heading_path), text)
 }
 
 /// The node's title followed by the headings, such as `Title > Trip > Food`. When the

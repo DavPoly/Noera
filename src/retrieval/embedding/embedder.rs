@@ -13,6 +13,13 @@ pub trait Embedder: Send + Sync {
     /// Identifier stored with each vector, so vectors of different models never mix.
     fn model_name(&self) -> &str;
 
+    /// Checks that a document can be embedded, without running the model.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EmbeddingError`] when the text is too long or cannot be split into tokens.
+    fn check_document(&self, title: &str, body: &str) -> Result<(), EmbeddingError>;
+
     /// Vector of a document to be found later.
     ///
     /// # Errors
@@ -36,27 +43,23 @@ pub trait Embedder: Send + Sync {
 ///
 /// Returns [`EmbeddingError`] when the call fails, the thread panics or the runtime
 /// cancels it.
-pub async fn run_blocking<F>(
-    embedder: &Arc<dyn Embedder>,
-    call: F,
-) -> Result<Vec<f32>, EmbeddingError>
+pub async fn run_blocking<T, F>(embedder: &Arc<dyn Embedder>, call: F) -> Result<T, EmbeddingError>
 where
-    F: FnOnce(&dyn Embedder) -> Result<Vec<f32>, EmbeddingError> + Send + 'static,
+    T: Send + 'static,
+    F: FnOnce(&dyn Embedder) -> Result<T, EmbeddingError> + Send + 'static,
 {
     let embedder: Arc<dyn Embedder> = Arc::clone(embedder);
-    tokio::task::spawn_blocking(move || -> Result<Vec<f32>, EmbeddingError> {
-        call(embedder.as_ref())
-    })
-    .await
-    .map_err(|error: JoinError| -> EmbeddingError {
-        // The panic message is left out, as it could quote the text.
-        let reason: &str = if error.is_panic() {
-            "the model crashed"
-        } else {
-            "the embedding task was cancelled"
-        };
-        EmbeddingError::Model(reason.to_owned())
-    })?
+    tokio::task::spawn_blocking(move || -> Result<T, EmbeddingError> { call(embedder.as_ref()) })
+        .await
+        .map_err(|error: JoinError| -> EmbeddingError {
+            // The panic message is left out, as it could quote the text.
+            let reason: &str = if error.is_panic() {
+                "the model crashed"
+            } else {
+                "the embedding task was cancelled"
+            };
+            EmbeddingError::Model(reason.to_owned())
+        })?
 }
 
 #[cfg(test)]
@@ -68,6 +71,10 @@ mod tests {
     impl Embedder for UnusedEmbedder {
         fn model_name(&self) -> &'static str {
             "unused"
+        }
+
+        fn check_document(&self, _title: &str, _body: &str) -> Result<(), EmbeddingError> {
+            Ok(())
         }
 
         fn embed_document(&self, _title: &str, _body: &str) -> Result<Vec<f32>, EmbeddingError> {
