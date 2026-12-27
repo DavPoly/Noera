@@ -52,7 +52,7 @@ pub fn split_markdown(
     let limits: Limits = Limits {
         min_chars,
         max_chars,
-        added_titles_cap: max_heading_chars,
+        max_heading_chars,
     };
     merge_small(body, pieces, limits)
         .into_iter()

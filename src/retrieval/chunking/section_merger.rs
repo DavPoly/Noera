@@ -21,10 +21,44 @@ pub(super) struct Piece {
 /// The number of characters that a chunk should have at least, and may have at most, and the
 /// most that the titles of its added heading lines may have together.
 #[derive(Debug, Clone, Copy)]
+// All three count characters, and the shared unit belongs in each name.
+#[allow(clippy::struct_field_names)]
 pub(super) struct Limits {
     pub(super) min_chars: usize,
     pub(super) max_chars: usize,
-    pub(super) added_titles_cap: usize,
+    pub(super) max_heading_chars: usize,
+}
+
+/// The conditions for merging, while pieces must share at least `shared` headings.
+struct MergeRule<'a> {
+    body: &'a str,
+    limits: Limits,
+    shared: usize,
+}
+
+impl MergeRule<'_> {
+    /// Whether the piece's text has fewer characters than a chunk should have.
+    fn is_short(&self, piece: &Piece) -> bool {
+        self.body[piece.text_start..piece.range.end].chars().count() < self.limits.min_chars
+    }
+
+    /// Whether both are whole sections under enough common headings, and fit in one chunk
+    /// together with the heading lines it then needs.
+    fn can_join(&self, first: &Piece, next: &Piece) -> bool {
+        let common: usize = common_len(first, next);
+        if !first.is_whole_section || !next.is_whole_section || common < self.shared {
+            return false;
+        }
+        let added: String = heading_lines(&first.parents, common, self.limits.max_heading_chars);
+        // Behind added lines, the indentation is inside the text.
+        let start: usize = if added.is_empty() {
+            first.text_start
+        } else {
+            first.range.start
+        };
+        let text_chars: usize = self.body[start..next.range.end].chars().count();
+        added.chars().count() + text_chars <= self.limits.max_chars
+    }
 }
 
 /// Merges neighbouring pieces shorter than the minimum, those sharing the most headings first.
@@ -34,20 +68,19 @@ pub(super) fn merge_small(body: &str, mut pieces: Vec<Piece>, limits: Limits) ->
         .map(|piece: &Piece| -> usize { piece.heading_path.len() })
         .max()
         .unwrap_or_default();
-    let is_short = |piece: &Piece| -> bool {
-        body[piece.text_start..piece.range.end].chars().count() < limits.min_chars
-    };
     for shared in (0..=deepest).rev() {
-        let can_join = |first: &Piece, next: &Piece| -> bool {
-            can_merge(body, first, next, limits) && common_len(first, next) >= shared
+        let rule: MergeRule = MergeRule {
+            body,
+            limits,
+            shared,
         };
         // Short pieces take in the ones after them until they are long enough.
         pieces = join_neighbours(pieces, |first: &Piece, next: &Piece| -> bool {
-            is_short(first) && can_join(first, next)
+            rule.is_short(first) && rule.can_join(first, next)
         });
         // What is still short goes to the piece before it.
         pieces = join_neighbours(pieces, |first: &Piece, next: &Piece| -> bool {
-            is_short(next) && can_join(first, next)
+            rule.is_short(next) && rule.can_join(first, next)
         });
     }
     pieces
@@ -69,33 +102,18 @@ fn join_neighbours(pieces: Vec<Piece>, joins: impl Fn(&Piece, &Piece) -> bool) -
     joined
 }
 
-/// Whether the two fit in one chunk, together with the heading lines it then needs.
-fn can_merge(body: &str, first: &Piece, next: &Piece, limits: Limits) -> bool {
-    if !first.is_whole_section || !next.is_whole_section {
-        return false;
-    }
-    let added: String = heading_lines(
-        &first.parents,
-        common_len(first, next),
-        limits.added_titles_cap,
-    );
-    // Behind added lines, the indentation is inside the text.
-    let start: usize = if added.is_empty() {
-        first.text_start
-    } else {
-        first.range.start
-    };
-    added.chars().count() + body[start..next.range.end].chars().count() <= limits.max_chars
-}
-
 /// Markdown lines for the `parents` that a heading path of `shared` titles does not carry,
-/// to be put before the chunk's text. When their titles have more than `max_chars` characters,
-/// the end is kept, as in an embedded title.
+/// to be put before the chunk's text. When their titles have more than `max_heading_chars`
+/// characters, the end is kept, as in an embedded title.
 ///
 /// Only the first section of a chunk can need them: a heading that is above a later section
 /// and not in the text between them is above the first one too.
-pub(super) fn heading_lines(parents: &[Heading], shared: usize, max_chars: usize) -> String {
-    let mut room: usize = max_chars;
+pub(super) fn heading_lines(
+    parents: &[Heading],
+    shared: usize,
+    max_heading_chars: usize,
+) -> String {
+    let mut room: usize = max_heading_chars;
     let mut lines: Vec<String> = Vec::new();
     for heading in parents.get(shared..).unwrap_or_default().iter().rev() {
         if room == 0 {
