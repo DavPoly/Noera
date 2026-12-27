@@ -42,18 +42,13 @@ jobs:
 
             Finding the goal:
             - Use Goal, Acceptance criteria and Out of scope in the description.
-            - If the description names a plan file in .plans/, read it for
-              context. A plan can span several pull requests: judge only what
-              this one says it delivers, and do not report later parts as
-              missing.
             - If criteria are missing, derive them from the goal and label them
               as derived. If there is no clear goal, say so and stop.
-            - If this pull request changes the plan's goal or criteria, say so.
 
             Then judge:
             1. Each criterion: met, partly met, not met, or cannot tell from
-               code, with path:line evidence. Claims in the description, the
-               plan or commit messages are not evidence.
+               code, with path:line evidence. Claims in the description or
+               commit messages are not evidence.
             2. Anything the change does that was not asked for.
             3. The approach: is there a clearly simpler design, or existing code
                it should have reused? Name the alternative, what it improves and
