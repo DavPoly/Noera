@@ -9,14 +9,14 @@ use std::sync::{Arc, Mutex};
 
 use noera::common::database::MIGRATOR;
 use noera::common::errors::{EmbeddingError, Error};
-use noera::graph::chunks::chunk_constants::{MAX_CHUNK_CHARS, MAX_CHUNKS, MAX_HEADING_PATH_CHARS};
+use noera::graph::chunks::chunk_constants::{MAX_CHUNK_CHARS, MAX_HEADING_PATH_CHARS};
 use noera::graph::node_model::{NewNode, Node};
 use noera::graph::node_service::NodeService;
 use noera::graph::versioning::version_model::{NodeEdit, Target};
 use noera::graph::versioning::version_service::VersionService;
 use noera::retrieval::embedding::embedder::Embedder;
 use sqlx::PgPool;
-use support::{WordEmbedder, embed_with};
+use support::{WordEmbedder, embed_with, long_text};
 use uuid::Uuid;
 
 /// Ordinal, heading path and content.
@@ -78,22 +78,32 @@ fn chunk(ordinal: i32, path: &[&str], content: &str) -> Chunk {
 
 const TRIP: &str = "Intro.\n\n# Trip\n\n## Food\n\nRamen.";
 
-fn trip_chunks() -> [Chunk; 3] {
-    [
-        chunk(0, &[], "Intro."),
-        chunk(1, &["Trip"], "# Trip"),
-        chunk(2, &["Trip", "Food"], "## Food\n\nRamen."),
-    ]
+/// Sections long enough to each have a chunk of their own.
+fn long_trip() -> (String, [String; 3]) {
+    let filler: String = long_text();
+    let sections: [String; 3] = [
+        filler.clone(),
+        format!("# Trip\n\n{filler}"),
+        format!("## Food\n\n{filler}"),
+    ];
+    (sections.join("\n\n"), sections)
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn markdown_note_is_saved_as_chunks_under_their_headings(pool: PgPool) {
     let embedder: Arc<RecordingEmbedder> = Arc::default();
 
-    let node: Node = save(&pool, embedder.clone(), TRIP).await;
+    let (body, [intro, trip, food]): (String, [String; 3]) = long_trip();
+
+    let node: Node = save(&pool, embedder.clone(), &body).await;
     embed_with(&pool, embedder.clone()).await;
 
-    assert_eq!(chunks(&pool, node.id).await, trip_chunks());
+    let expected: [Chunk; 3] = [
+        chunk(0, &[], &intro),
+        chunk(1, &["Trip"], &trip),
+        chunk(2, &["Trip", "Food"], &food),
+    ];
+    assert_eq!(chunks(&pool, node.id).await, expected);
     let titles: Vec<String> = embedder
         .0
         .lock()
@@ -108,7 +118,9 @@ async fn markdown_note_is_saved_as_chunks_under_their_headings(pool: PgPool) {
 async fn long_headings_and_indentation_are_capped_only_in_what_is_embedded(pool: PgPool) {
     let embedder: Arc<RecordingEmbedder> = Arc::default();
     let indented: String = format!("{}code", " ".repeat(MAX_CHUNK_CHARS * 3));
-    let body: String = format!("# {}\n\n## Food\n\n{indented}", "h".repeat(1000));
+    let filler: String = long_text();
+    let heading: String = "h".repeat(1000);
+    let body: String = format!("# {heading}\n\n{filler}\n\n## Food\n\n{indented}");
 
     let node: Node = save(&pool, embedder.clone(), &body).await;
     embed_with(&pool, embedder.clone()).await;
@@ -146,6 +158,13 @@ async fn editing_replaces_the_chunks(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
+async fn short_sections_are_saved_as_one_chunk(pool: PgPool) {
+    let node: Node = save(&pool, Arc::new(WordEmbedder), TRIP).await;
+
+    assert_eq!(chunks(&pool, node.id).await, [chunk(0, &[], TRIP)]);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
 async fn body_without_text_is_saved_as_one_empty_chunk(pool: PgPool) {
     for body in ["", " \n\t\n"] {
         let node: Node = save(&pool, Arc::new(WordEmbedder), body).await;
@@ -168,34 +187,9 @@ async fn cancelled_save_does_not_check_chunks(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn too_many_chunks_are_refused(pool: PgPool) {
-    let node: Node = save(&pool, Arc::new(WordEmbedder), &"# a\n".repeat(MAX_CHUNKS)).await;
-    let body: String = "# a\n".repeat(MAX_CHUNKS + 1);
-    let new: NewNode = NewNode::new("note".to_owned(), "a".to_owned(), body.clone()).unwrap();
-    let edit: NodeEdit = NodeEdit::new(None, Some(body)).unwrap();
-    let target: Target = Target {
-        id: node.id,
-        expected_revision: 1,
-    };
-
-    let created: Result<Node, Error> = NodeService::new(pool.clone(), Arc::new(WordEmbedder))
-        .create(new, || -> bool { false })
-        .await;
-    let updated: Result<Node, Error> = VersionService::new(pool, Arc::new(WordEmbedder))
-        .update(target, edit, || -> bool { false })
-        .await;
-
-    for result in [created, updated] {
-        assert!(matches!(
-            result,
-            Err(Error::TooManyChunks { count: 101, .. })
-        ));
-    }
-}
-
-#[sqlx::test(migrator = "MIGRATOR")]
 async fn a_refused_later_chunk_saves_nothing(pool: PgPool) {
-    let body: String = format!("first\n\n# {DENSE}");
+    let first: String = long_text();
+    let body: String = format!("{first}\n\n# {DENSE}");
     let new: NewNode = NewNode::new("note".to_owned(), "a".to_owned(), body).unwrap();
 
     let embedder: Arc<RecordingEmbedder> = Arc::default();

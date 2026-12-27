@@ -7,6 +7,7 @@ pub mod mcp_client;
 use std::sync::Arc;
 
 use noera::common::errors::EmbeddingError;
+use noera::graph::chunks::chunk_constants::MIN_CHUNK_CHARS;
 use noera::graph::embedding_jobs::embedding_worker::EmbeddingWorker;
 use noera::retrieval::embedding::embedder::Embedder;
 use sqlx::PgPool;
@@ -28,6 +29,13 @@ impl Embedder for WordEmbedder {
     fn embed_query(&self, query: &str) -> Result<Vec<f32>, EmbeddingError> {
         Ok(word_vector(query))
     }
+}
+
+/// Text long enough for its section to have a chunk of its own.
+// Not every test crate uses every helper.
+#[allow(dead_code)]
+pub fn long_text() -> String {
+    "x".repeat(MIN_CHUNK_CHARS)
 }
 
 /// Gives every waiting chunk its vector, as the server's worker would.

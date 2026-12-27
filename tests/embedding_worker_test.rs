@@ -26,7 +26,7 @@ use pgvector::Vector;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use support::mcp_client::{Client, HeldEmbedder, call, connect, connect_to, output};
-use support::{WordEmbedder, embed, embed_with};
+use support::{WordEmbedder, embed, embed_with, long_text};
 
 /// Content, whether it has a vector of the word model and why not.
 type State = (String, bool, Option<String>);
@@ -67,6 +67,12 @@ impl Embedder for NotANumberEmbedder {
     fn embed_query(&self, query: &str) -> Result<Vec<f32>, EmbeddingError> {
         WordEmbedder.embed_query(query)
     }
+}
+
+/// Two sections, each long enough to have a chunk of its own.
+fn two_sections() -> [String; 2] {
+    let filler: String = long_text();
+    [format!("# One\n\n{filler}"), format!("# Two\n\n{filler}")]
 }
 
 /// Saves a note, whose chunks then wait.
@@ -147,7 +153,7 @@ async fn chunk_of_another_model_is_embedded_again(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn failure_is_stored_and_tried_again_only_when_asked(pool: PgPool) {
-    save_waiting(&pool, "# One\n\n# Two").await;
+    save_waiting(&pool, &two_sections().join("\n\n")).await;
     let embedder: Arc<SwitchEmbedder> = Arc::default();
     embedder.0.store(true, Ordering::SeqCst);
     let worker: EmbeddingWorker = EmbeddingWorker::new(pool.clone(), embedder.clone());
@@ -166,7 +172,8 @@ async fn failure_is_stored_and_tried_again_only_when_asked(pool: PgPool) {
     worker.retry_failed().await.unwrap();
     worker.embed_pending().await.unwrap();
 
-    assert_eq!(states(&pool).await, [ready("# One"), ready("# Two")]);
+    let [one, two]: [String; 2] = two_sections();
+    assert_eq!(states(&pool).await, [ready(&one), ready(&two)]);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
@@ -214,7 +221,7 @@ async fn vector_with_invalid_numbers_is_stored_as_a_failure(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn vector_the_database_refuses_does_not_block_the_next(pool: PgPool) {
-    save_waiting(&pool, "# One\n\n# Two").await;
+    save_waiting(&pool, &two_sections().join("\n\n")).await;
     sqlx::query("ALTER TABLE chunks ADD CONSTRAINT refuse_vectors CHECK (embedding IS NULL)")
         .execute(&pool)
         .await
@@ -249,7 +256,7 @@ async fn second_worker_leaves_the_chunks_to_the_one_embedding(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn running_worker_embeds_the_chunks_that_wait(pool: PgPool) {
-    save_waiting(&pool, "# One\n\n# Two").await;
+    save_waiting(&pool, &two_sections().join("\n\n")).await;
     let (embedder, has_started, release): (Arc<HeldEmbedder>, Receiver<()>, Sender<()>) =
         HeldEmbedder::holding_worker();
 
