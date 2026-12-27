@@ -22,5 +22,5 @@ Start every description with `## Goal`, `## Acceptance criteria` and `## Out of 
 
 - Write them from the original request, before implementing. Never adjust them to fit the result; if
   the request changed, say what changed.
-- List only what this pull request delivers. Name the plan file if there is one.
+- List only what this pull request delivers. Do not commit plan files.
 - Anything else, such as reading order or checks, goes below.
