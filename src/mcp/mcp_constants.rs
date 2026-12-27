@@ -49,9 +49,9 @@ default 5). Returns `results`, best first, each with `node_id`, `type`, `title`,
 can appear more than once. `related_unembedded_chunks` holds at most 5 chunks not embedded \
 yet, of the result notes or notes connected to them, each with `node_id`, `title`, \
 `heading_path`, `content` and `related_by` (`same_note` or `linked_note`); they were not \
-compared with the query, so judge their relevance. `not_fully_embedded` lists live notes not fully searchable yet: \
-`notes` (at most 10, with `id`, `title`, `state` and `reason`) and `total`; warn the user about `failed` \
-ones. The nearest chunks are returned even when none is relevant, so judge \
+compared with the query, so judge their relevance. `not_fully_embedded` lists live notes not fully \
+searchable yet: `notes` (at most 10, with `id`, `title`, `state` and `reason`) and `total`; warn \
+the user about `failed` ones. The nearest chunks are returned even when none is relevant, so judge \
 each result. An empty list means there is nothing to search: nothing is saved yet, or every node \
 is deleted or not embedded yet. Deleted nodes are never returned. Changes \
 nothing. Example: {\"query\": \"When was the heating last checked?\", \"limit\": 3}";
