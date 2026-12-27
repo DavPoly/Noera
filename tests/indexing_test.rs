@@ -18,6 +18,7 @@ use noera::graph::versioning::version_model::{NodeEdit, Target};
 use noera::graph::versioning::version_service::VersionService;
 use noera::mcp::tool_server::ToolServer;
 use noera::retrieval::embedding::embedder::Embedder;
+use noera::retrieval::embedding::embedding_constants::EMBEDDING_DIMENSIONS;
 use noera::retrieval::search::search_model::{SearchHit, SearchRequest};
 use noera::retrieval::search::search_service::SearchService;
 use pgvector::Vector;
@@ -59,7 +60,7 @@ impl Embedder for NotANumberEmbedder {
     }
 
     fn embed_document(&self, _title: &str, _body: &str) -> Result<Vec<f32>, EmbeddingError> {
-        Ok(vec![f32::NAN; 768])
+        Ok(vec![f32::NAN; EMBEDDING_DIMENSIONS])
     }
 
     fn embed_query(&self, query: &str) -> Result<Vec<f32>, EmbeddingError> {
