@@ -21,8 +21,8 @@ pub struct NotFullyEmbeddedNote {
     pub id: Uuid,
     /// Title of the node.
     pub title: String,
-    /// Whether a chunk failed, rather than all missing ones waiting.
-    pub has_failed: bool,
+    /// Why a chunk failed, or `None` when all missing ones are waiting.
+    pub reason: Option<String>,
 }
 
 /// The live nodes that are not fully embedded.

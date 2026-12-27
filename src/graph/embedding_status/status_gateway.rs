@@ -43,11 +43,12 @@ pub async fn not_fully_embedded_notes(
 ) -> Result<NotFullyEmbeddedNotes, sqlx::Error> {
     // The window counts every node before the limit cuts the list.
     let rows: Vec<PgRow> = sqlx::query(
-        "SELECT n.id, n.title, bool_or(c.embed_error IS NOT NULL) AS has_failed, \
+        "SELECT n.id, n.title, min(c.embed_error) AS reason, \
          count(*) OVER () AS total \
          FROM nodes n JOIN chunks c ON c.node_id = n.id \
          WHERE n.deleted_at IS NULL AND (c.embedding IS NULL OR c.model <> $1) \
-         GROUP BY n.id ORDER BY has_failed DESC, n.updated_at DESC, n.id LIMIT $2",
+         GROUP BY n.id \
+         ORDER BY min(c.embed_error) IS NULL, n.updated_at DESC, n.id LIMIT $2",
     )
     .bind(model)
     .bind(i64::from(MAX_LISTED_NOT_FULLY_EMBEDDED_NOTES))

@@ -64,13 +64,15 @@ pub struct NotFullyEmbeddedNoteOutput {
     pub id: String,
     /// Name of the node.
     pub title: String,
-    /// `pending` or `failed`; `get_node` gives the reason of a failure.
+    /// `pending` or `failed`.
     pub state: EmbeddingStateName,
+    /// Why embedding failed, or null.
+    pub reason: Option<String>,
 }
 
 impl From<NotFullyEmbeddedNote> for NotFullyEmbeddedNoteOutput {
     fn from(note: NotFullyEmbeddedNote) -> Self {
-        let state: EmbeddingStateName = if note.has_failed {
+        let state: EmbeddingStateName = if note.reason.is_some() {
             EmbeddingStateName::Failed
         } else {
             EmbeddingStateName::Pending
@@ -79,6 +81,7 @@ impl From<NotFullyEmbeddedNote> for NotFullyEmbeddedNoteOutput {
             id: note.id.to_string(),
             title: note.title,
             state,
+            reason: note.reason,
         }
     }
 }

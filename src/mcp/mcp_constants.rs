@@ -47,7 +47,7 @@ any language. Input: `query` (1 to 2000 characters, not blank) and optionally `l
 default 5). Returns `results`, best first, each with `node_id`, `type`, `title`, `chunk` and \
 `score` (cosine similarity, at most 1; higher is closer). A long node has several chunks and \
 can appear more than once. `not_fully_embedded` lists live notes not fully searchable yet: \
-`notes` (at most 10, with `id`, `title` and `state`) and `total`; warn the user about `failed` \
+`notes` (at most 10, with `id`, `title`, `state` and `reason`) and `total`; warn the user about `failed` \
 ones. The nearest chunks are returned even when none is relevant, so judge \
 each result. An empty list means there is nothing to search: nothing is saved yet, or every node \
 is deleted or not embedded yet. Deleted nodes are never returned. Changes \
