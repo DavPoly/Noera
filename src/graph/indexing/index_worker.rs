@@ -6,6 +6,7 @@ use pgvector::Vector;
 use sqlx::error::DatabaseError;
 use sqlx::pool::PoolConnection;
 use sqlx::{PgPool, Postgres};
+use tokio::sync::Notify;
 
 use super::index_constants::{DATA_ERROR_CLASSES, DATABASE_RETRY_DELAY, IDLE_POLL_INTERVAL};
 use super::index_gateway::{self, PendingChunk};
@@ -14,32 +15,47 @@ use crate::graph::chunks::chunk_service::embedded_document;
 use crate::retrieval::embedding::embedder::{Embedder, run_blocking};
 use crate::retrieval::embedding::embedding_constants::EMBEDDING_DIMENSIONS;
 
-/// Embeds the chunks that have no vector, or one made by another model.
+/// Embeds the chunks that have no vector, or one made by another model. Clones share their
+/// wake-up call.
 #[derive(Clone)]
 pub struct IndexWorker {
     pool: PgPool,
     embedder: Arc<dyn Embedder>,
+    saved: Arc<Notify>,
 }
 
 impl IndexWorker {
     /// Creates a worker over a database and an embedding model.
     #[must_use]
     pub fn new(pool: PgPool, embedder: Arc<dyn Embedder>) -> Self {
-        Self { pool, embedder }
+        Self {
+            pool,
+            embedder,
+            saved: Arc::default(),
+        }
     }
 
-    /// Retries what failed before, then embeds waiting chunks for as long as it runs,
-    /// looking again after a while when there are none. Database errors are logged and
-    /// tried again after a pause.
+    /// Says that chunks may be waiting. A call made while the worker is busy is kept.
+    pub fn wake(&self) {
+        self.saved.notify_one();
+    }
+
+    /// Retries what failed before, then embeds waiting chunks for as long as it runs.
+    /// When idle it waits to be woken, and also looks now and then, as another process may
+    /// have left chunks behind. Database errors are logged and tried again after a pause.
     pub async fn run(self) {
         while let Err(error) = self.retry_failed().await {
             pause(&error).await;
         }
         loop {
-            match self.index_pending().await {
-                Ok(()) => tokio::time::sleep(IDLE_POLL_INTERVAL).await,
-                Err(error) => pause(&error).await,
+            if let Err(error) = self.index_pending().await {
+                pause(&error).await;
+                continue;
             }
+            // Running out of time is the usual way to get to the next look.
+            tokio::time::timeout(IDLE_POLL_INTERVAL, self.saved.notified())
+                .await
+                .ok();
         }
     }
 

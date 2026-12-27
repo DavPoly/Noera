@@ -56,6 +56,7 @@ impl ToolServer {
             .versions
             .update(target, edit, || -> bool { cancellation.is_cancelled() })
             .await;
+        self.indexer.wake();
         changed("update_node", result)
     }
 
@@ -109,6 +110,7 @@ impl ToolServer {
                 cancellation.is_cancelled()
             })
             .await;
+        self.indexer.wake();
         changed("revert_node", result)
     }
 
