@@ -16,10 +16,10 @@ use noera::graph::chunks::chunk_constants::{MAX_CHUNK_CHARS, MAX_HEADING_PATH_CH
 use noera::graph::node_constants::MAX_TITLE_CHARS;
 use noera::graph::node_model::NewNode;
 use noera::graph::node_service::NodeService;
+use noera::graph::search_context::context_service::SearchContextService;
 use noera::retrieval::embedding::embedder::Embedder;
 use noera::retrieval::embedding::gemma_embedder::GemmaEmbedder;
 use noera::retrieval::search::search_model::{SearchHit, SearchRequest};
-use noera::retrieval::search::search_service::SearchService;
 use sqlx::PgPool;
 use support::embed_with;
 
@@ -47,10 +47,11 @@ async fn question_about_heating_finds_the_boiler_note(pool: PgPool) {
     let request: SearchRequest =
         SearchRequest::new("When was the heating last checked?".to_owned(), 5).unwrap();
 
-    let hits: Vec<SearchHit> = SearchService::new(pool, embedder)
+    let hits: Vec<SearchHit> = SearchContextService::new(pool, embedder)
         .search(request)
         .await
-        .unwrap();
+        .unwrap()
+        .hits;
 
     for hit in &hits {
         eprintln!("{:.4} {}", hit.score, hit.title);

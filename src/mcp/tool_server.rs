@@ -19,14 +19,15 @@ use super::tool_model::{
 use crate::common::errors::{EmbeddingError, Error, ValidationError};
 use crate::graph::edges::edge_service::EdgeService;
 use crate::graph::embedding_jobs::embedding_worker::EmbeddingWorker;
-use crate::graph::embedding_status::status_model::{EmbeddingState, NotFullyEmbeddedNotes};
+use crate::graph::embedding_status::status_model::EmbeddingState;
 use crate::graph::node_model::{NewNode, Node};
 use crate::graph::node_service::NodeService;
 use crate::graph::node_types::type_service::TypeService;
+use crate::graph::search_context::context_model::SearchContext;
+use crate::graph::search_context::context_service::SearchContextService;
 use crate::graph::versioning::version_service::VersionService;
 use crate::retrieval::embedding::embedder::Embedder;
-use crate::retrieval::search::search_model::{SearchHit, SearchRequest};
-use crate::retrieval::search::search_service::SearchService;
+use crate::retrieval::search::search_model::SearchRequest;
 
 /// The MCP server of the knowledge graph.
 #[derive(Clone)]
@@ -36,7 +37,7 @@ pub struct ToolServer {
     pub(super) types: TypeService,
     pub(super) edges: EdgeService,
     pub(super) embedding_worker: EmbeddingWorker,
-    search: SearchService,
+    search: SearchContextService,
 }
 
 #[tool_router]
@@ -50,7 +51,7 @@ impl ToolServer {
             types: TypeService::new(pool.clone()),
             edges: EdgeService::new(pool.clone()),
             embedding_worker: EmbeddingWorker::new(pool.clone(), Arc::clone(&embedder)),
-            search: SearchService::new(pool, embedder),
+            search: SearchContextService::new(pool, embedder),
         }
     }
 
@@ -114,22 +115,13 @@ impl ToolServer {
     ) -> Result<Json<SearchOutput>, String> {
         let request: SearchRequest = SearchRequest::new(input.query, input.limit)
             .map_err(|error: ValidationError| -> String { report("search", &error.into()) })?;
-        // Read first, so that a note embedded meanwhile is not left out of both lists.
-        let not_fully_embedded: NotFullyEmbeddedNotes = self
-            .nodes
-            .not_fully_embedded_notes()
-            .await
-            .map_err(|error: Error| -> String { report("search", &error) })?;
-        let hits: Vec<SearchHit> = self
+        let context: SearchContext = self
             .search
             .search(request)
             .await
             .map_err(|error: Error| -> String { report("search", &error) })?;
-        tracing::info!(results = hits.len(), "search finished");
-        Ok(Json(SearchOutput {
-            results: hits.into_iter().map(Into::into).collect(),
-            not_fully_embedded: not_fully_embedded.into(),
-        }))
+        tracing::info!(results = context.hits.len(), "search finished");
+        Ok(Json(context.into()))
     }
 }
 

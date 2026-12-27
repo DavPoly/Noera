@@ -14,18 +14,18 @@ pub enum EmbeddingState {
     Failed(String),
 }
 
-/// A live node that is not fully embedded.
+/// A live node that is not fully embedded. It holds no text of the note.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct NotFullyEmbeddedNote {
     /// Identifier of the node.
     pub id: Uuid,
     /// Title of the node.
     pub title: String,
-    /// Whether a chunk failed, rather than all missing ones waiting.
-    pub has_failed: bool,
+    /// Why a chunk failed, or `None` when all missing ones are waiting.
+    pub reason: Option<String>,
 }
 
-/// The live nodes that are not fully embedded.
+/// The live nodes that are not fully embedded, listed without their text.
 #[derive(Debug, Clone)]
 pub struct NotFullyEmbeddedNotes {
     /// Failed ones first, then the latest change first, at most

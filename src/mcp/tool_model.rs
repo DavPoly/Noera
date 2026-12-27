@@ -8,6 +8,7 @@ use super::embedding_status_model::{EmbeddingStatusOutput, NotFullyEmbeddedOutpu
 use crate::graph::embedding_status::status_model::EmbeddingState;
 use crate::graph::node_constants::{DEFAULT_NODE_TYPE, MAX_BODY_CHARS, MAX_TITLE_CHARS};
 use crate::graph::node_model::Node;
+use crate::graph::search_context::context_model::{RelatedChunk, SearchContext};
 use crate::retrieval::search::search_constants::{
     DEFAULT_RESULT_LIMIT, MAX_QUERY_CHARS, MAX_RESULT_LIMIT,
 };
@@ -136,8 +137,66 @@ fn default_result_limit() -> u32 {
 pub struct SearchOutput {
     /// Matching chunks, best first.
     pub results: Vec<SearchResultOutput>,
+    /// Text the search could not compare yet, from notes related to the results.
+    pub related_unembedded_chunks: Vec<RelatedChunkOutput>,
     /// Notes that are missing from the search, wholly or in part.
     pub not_fully_embedded: NotFullyEmbeddedOutput,
+}
+
+impl From<SearchContext> for SearchOutput {
+    fn from(context: SearchContext) -> Self {
+        Self {
+            results: context.hits.into_iter().map(Into::into).collect(),
+            related_unembedded_chunks: context
+                .related_unembedded_chunks
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            not_fully_embedded: context.not_fully_embedded.into(),
+        }
+    }
+}
+
+/// How a related chunk's note is tied to the results.
+#[derive(Debug, Clone, Copy, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RelatedBy {
+    /// The note is one of the results.
+    SameNote,
+    /// The note is directly connected to a result.
+    LinkedNote,
+}
+
+/// One chunk that is not embedded, related to the results of `search`.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RelatedChunkOutput {
+    /// Identifier of the node.
+    pub node_id: String,
+    /// Name of the node.
+    pub title: String,
+    /// Headings the text is under, outermost first.
+    pub heading_path: Vec<String>,
+    /// Text of the chunk.
+    pub content: String,
+    /// `same_note` or `linked_note`.
+    pub related_by: RelatedBy,
+}
+
+impl From<RelatedChunk> for RelatedChunkOutput {
+    fn from(chunk: RelatedChunk) -> Self {
+        let related_by: RelatedBy = if chunk.is_linked {
+            RelatedBy::LinkedNote
+        } else {
+            RelatedBy::SameNote
+        };
+        Self {
+            node_id: chunk.node_id.to_string(),
+            title: chunk.title,
+            heading_path: chunk.heading_path,
+            content: chunk.content,
+            related_by,
+        }
+    }
 }
 
 /// One result of `search`.

@@ -1,7 +1,7 @@
 //! SQL for nearest-neighbour search.
 
 use pgvector::Vector;
-use sqlx::PgPool;
+use sqlx::PgConnection;
 
 use super::search_model::SearchHit;
 
@@ -15,7 +15,7 @@ use super::search_model::SearchHit;
 ///
 /// Returns an error when the query fails.
 pub async fn nearest_chunks(
-    pool: &PgPool,
+    connection: &mut PgConnection,
     embedding: Vector,
     model: &str,
     limit: u32,
@@ -30,6 +30,6 @@ pub async fn nearest_chunks(
     .bind(embedding)
     .bind(model)
     .bind(i64::from(limit))
-    .fetch_all(pool)
+    .fetch_all(connection)
     .await
 }

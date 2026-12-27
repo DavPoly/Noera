@@ -5,6 +5,7 @@
 pub mod mcp_client;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use noera::common::errors::EmbeddingError;
 use noera::graph::chunks::chunk_constants::MIN_CHUNK_CHARS;
@@ -31,6 +32,29 @@ impl Embedder for WordEmbedder {
     }
 }
 
+/// Embeds like [`WordEmbedder`], except that documents fail while it is switched off.
+// Not every test crate uses it.
+#[allow(dead_code)]
+#[derive(Default)]
+pub struct SwitchEmbedder(pub AtomicBool);
+
+impl Embedder for SwitchEmbedder {
+    fn model_name(&self) -> &'static str {
+        WordEmbedder.model_name()
+    }
+
+    fn embed_document(&self, title: &str, body: &str) -> Result<Vec<f32>, EmbeddingError> {
+        if self.0.load(Ordering::SeqCst) {
+            return Err(EmbeddingError::Model("switched off".to_owned()));
+        }
+        WordEmbedder.embed_document(title, body)
+    }
+
+    fn embed_query(&self, query: &str) -> Result<Vec<f32>, EmbeddingError> {
+        WordEmbedder.embed_query(query)
+    }
+}
+
 /// Text long enough for its section to have a chunk of its own.
 // Not every test crate uses every helper.
 #[allow(dead_code)]
@@ -51,6 +75,17 @@ pub async fn embed(pool: &PgPool) {
 pub async fn embed_with(pool: &PgPool, embedder: Arc<dyn Embedder>) {
     EmbeddingWorker::new(pool.clone(), embedder)
         .embed_pending()
+        .await
+        .unwrap();
+}
+
+/// Takes the vector away from the chunks whose text is `LIKE` the pattern.
+// Not every test crate uses every helper.
+#[allow(dead_code)]
+pub async fn leave_unembedded(pool: &PgPool, pattern: &str) {
+    sqlx::query("UPDATE chunks SET embedding = NULL WHERE content LIKE $1")
+        .bind(pattern)
+        .execute(pool)
         .await
         .unwrap();
 }
