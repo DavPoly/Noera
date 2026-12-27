@@ -17,7 +17,7 @@ use noera::graph::node_service::NodeService;
 use noera::graph::search_context::context_service::SearchContextService;
 use noera::graph::versioning::version_model::{NodeEdit, Target};
 use noera::graph::versioning::version_service::VersionService;
-use noera::mcp::tool_server::ToolServer;
+use noera::mcp::mcp_tool_server::McpToolServer;
 use noera::retrieval::embedding::embedder::Embedder;
 use noera::retrieval::embedding::embedding_constants::EMBEDDING_DIMENSIONS;
 use noera::retrieval::search::search_model::{SearchHit, SearchRequest};
@@ -258,7 +258,7 @@ async fn running_worker_embeds_the_chunks_that_wait(pool: PgPool) {
 async fn running_worker_embeds_what_is_saved_through_the_server(pool: PgPool) {
     let (embedder, has_started, release): (Arc<HeldEmbedder>, Receiver<()>, Sender<()>) =
         HeldEmbedder::holding_worker();
-    let server: ToolServer = ToolServer::new(pool, embedder);
+    let server: McpToolServer = McpToolServer::new(pool, embedder);
     tokio::spawn(server.embedding_worker().run());
     let client: Client = connect_to(server).await;
 

@@ -31,27 +31,27 @@ use crate::retrieval::search::search_model::SearchRequest;
 
 /// The MCP server of the knowledge graph.
 #[derive(Clone)]
-pub struct ToolServer {
-    pub(super) nodes: NodeService,
-    pub(super) versions: VersionService,
-    pub(super) types: TypeService,
-    pub(super) edges: EdgeService,
+pub struct McpToolServer {
+    pub(super) node_service: NodeService,
+    pub(super) version_service: VersionService,
+    pub(super) type_service: TypeService,
+    pub(super) edge_service: EdgeService,
     pub(super) embedding_worker: EmbeddingWorker,
-    search: SearchContextService,
+    search_context_service: SearchContextService,
 }
 
 #[tool_router]
-impl ToolServer {
+impl McpToolServer {
     /// Creates the server over a database and an embedding model.
     #[must_use]
     pub fn new(pool: PgPool, embedder: Arc<dyn Embedder>) -> Self {
         Self {
-            nodes: NodeService::new(pool.clone(), Arc::clone(&embedder)),
-            versions: VersionService::new(pool.clone(), Arc::clone(&embedder)),
-            types: TypeService::new(pool.clone()),
-            edges: EdgeService::new(pool.clone()),
+            node_service: NodeService::new(pool.clone(), Arc::clone(&embedder)),
+            version_service: VersionService::new(pool.clone(), Arc::clone(&embedder)),
+            type_service: TypeService::new(pool.clone()),
+            edge_service: EdgeService::new(pool.clone()),
             embedding_worker: EmbeddingWorker::new(pool.clone(), Arc::clone(&embedder)),
-            search: SearchContextService::new(pool, embedder),
+            search_context_service: SearchContextService::new(pool, embedder),
         }
     }
 
@@ -74,7 +74,7 @@ impl ToolServer {
         let node: NewNode = NewNode::new(input.node_type, input.title, input.body)
             .map_err(|error: ValidationError| -> String { report("create_node", &error.into()) })?;
         let saved: Node = self
-            .nodes
+            .node_service
             .create(node, || -> bool { cancellation.is_cancelled() })
             .await
             .map_err(|error: Error| -> String { report("create_node", &error) })?;
@@ -93,12 +93,12 @@ impl ToolServer {
     ) -> Result<Json<NodeOutput>, String> {
         let id: Uuid = parse_id("get_node", &input.id)?;
         let node: Node = self
-            .nodes
+            .node_service
             .get(id)
             .await
             .map_err(|error: Error| -> String { report("get_node", &error) })?;
         let state: EmbeddingState = self
-            .nodes
+            .node_service
             .embedding_state(id)
             .await
             .map_err(|error: Error| -> String { report("get_node", &error) })?;
@@ -116,7 +116,7 @@ impl ToolServer {
         let request: SearchRequest = SearchRequest::new(input.query, input.limit)
             .map_err(|error: ValidationError| -> String { report("search", &error.into()) })?;
         let context: SearchContext = self
-            .search
+            .search_context_service
             .search(request)
             .await
             .map_err(|error: Error| -> String { report("search", &error) })?;
@@ -125,16 +125,18 @@ impl ToolServer {
     }
 }
 
-impl ToolServer {
+impl McpToolServer {
     /// The answer about a node that was just saved. The change stands even when its status
     /// cannot be read, so that is not answered with an error, which would invite a retry.
     pub(super) async fn saved_output(&self, tool: &'static str, node: Node) -> SavedNodeOutput {
-        let state: EmbeddingState = self.nodes.embedding_state(node.id).await.unwrap_or_else(
-            |error: Error| -> EmbeddingState {
+        let state: EmbeddingState = self
+            .node_service
+            .embedding_state(node.id)
+            .await
+            .unwrap_or_else(|error: Error| -> EmbeddingState {
                 report(tool, &error);
                 EmbeddingState::Pending
-            },
-        );
+            });
         SavedNodeOutput::new(node, state)
     }
 }
@@ -168,7 +170,7 @@ pub(super) fn report(tool: &'static str, error: &Error) -> String {
         + Self::type_router()
         + Self::edge_router())
 )]
-impl ServerHandler for ToolServer {
+impl ServerHandler for McpToolServer {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new(SERVER_NAME, env!("CARGO_PKG_VERSION")))

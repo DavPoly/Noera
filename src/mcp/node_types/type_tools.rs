@@ -10,10 +10,10 @@ use super::type_model::{
 };
 use crate::common::errors::{Error, ValidationError};
 use crate::graph::node_types::type_model::{NewNodeType, NodeType};
-use crate::mcp::tool_server::{ToolServer, report};
+use crate::mcp::mcp_tool_server::{McpToolServer, report};
 
 #[tool_router(router = type_router, vis = "pub(in crate::mcp)")]
-impl ToolServer {
+impl McpToolServer {
     #[tool(
         description = DEFINE_TYPE_DESCRIPTION,
         annotations(read_only_hint = false, destructive_hint = false, open_world_hint = false)
@@ -26,7 +26,7 @@ impl ToolServer {
         let new_type: NewNodeType = NewNodeType::new(&input.name, &input.description)
             .map_err(|error: ValidationError| -> String { report("define_type", &error.into()) })?;
         let defined: NodeType = self
-            .types
+            .type_service
             .define(new_type, || -> bool { cancellation.is_cancelled() })
             .await
             .map_err(|error: Error| -> String { report("define_type", &error) })?;
@@ -44,8 +44,12 @@ impl ToolServer {
     ) -> Result<Json<ListTypesAndRelationsOutput>, String> {
         let report_failure =
             |error: Error| -> String { report("list_types_and_relations", &error) };
-        let types: Vec<NodeType> = self.types.list().await.map_err(report_failure)?;
-        let relations: Vec<String> = self.edges.relations().await.map_err(report_failure)?;
+        let types: Vec<NodeType> = self.type_service.list().await.map_err(report_failure)?;
+        let relations: Vec<String> = self
+            .edge_service
+            .relations()
+            .await
+            .map_err(report_failure)?;
         Ok(Json(ListTypesAndRelationsOutput {
             types: types.into_iter().map(Into::into).collect(),
             relations,

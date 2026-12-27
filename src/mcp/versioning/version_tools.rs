@@ -16,8 +16,8 @@ use super::version_model::{
 use crate::common::errors::{Error, ValidationError};
 use crate::graph::node_model::{ListRequest, Node, NodeList};
 use crate::graph::versioning::version_model::{History, NodeEdit, Target};
+use crate::mcp::mcp_tool_server::{McpToolServer, parse_id, report};
 use crate::mcp::tool_model::SavedNodeOutput;
-use crate::mcp::tool_server::{ToolServer, parse_id, report};
 
 // The tools spell out their return type: the output schema is read from it.
 
@@ -28,7 +28,7 @@ fn target(tool: &'static str, id: &str, expected_revision: i32) -> Result<Target
     })
 }
 
-impl ToolServer {
+impl McpToolServer {
     /// Logs the outcome of a change by id and turns it into the tool's answer.
     async fn changed(
         &self,
@@ -42,7 +42,7 @@ impl ToolServer {
 }
 
 #[tool_router(router = version_router, vis = "pub(in crate::mcp)")]
-impl ToolServer {
+impl McpToolServer {
     #[tool(
         description = UPDATE_NODE_DESCRIPTION,
         annotations(read_only_hint = false, destructive_hint = true, open_world_hint = false)
@@ -56,7 +56,7 @@ impl ToolServer {
         let edit: NodeEdit = NodeEdit::new(input.title, input.body)
             .map_err(|error: ValidationError| -> String { report("update_node", &error.into()) })?;
         let result: Result<Node, Error> = self
-            .versions
+            .version_service
             .update(target, edit, || -> bool { cancellation.is_cancelled() })
             .await;
         let saved: Json<SavedNodeOutput> = self.changed("update_node", result).await?;
@@ -75,7 +75,7 @@ impl ToolServer {
     ) -> Result<Json<SavedNodeOutput>, String> {
         let target: Target = target("delete_node", &input.id, input.expected_revision)?;
         let result: Result<Node, Error> = self
-            .versions
+            .version_service
             .delete(target, || -> bool { cancellation.is_cancelled() })
             .await;
         self.changed("delete_node", result).await
@@ -92,7 +92,7 @@ impl ToolServer {
     ) -> Result<Json<SavedNodeOutput>, String> {
         let target: Target = target("restore_node", &input.id, input.expected_revision)?;
         let result: Result<Node, Error> = self
-            .versions
+            .version_service
             .restore(target, || -> bool { cancellation.is_cancelled() })
             .await;
         self.changed("restore_node", result).await
@@ -109,7 +109,7 @@ impl ToolServer {
     ) -> Result<Json<SavedNodeOutput>, String> {
         let target: Target = target("revert_node", &input.id, input.expected_revision)?;
         let result: Result<Node, Error> = self
-            .versions
+            .version_service
             .revert(target, input.revision, || -> bool {
                 cancellation.is_cancelled()
             })
@@ -129,7 +129,7 @@ impl ToolServer {
     ) -> Result<Json<HistoryOutput>, String> {
         let id: Uuid = parse_id("get_history", &input.id)?;
         let history: History = self
-            .versions
+            .version_service
             .history(id, input.revision)
             .await
             .map_err(|error: Error| -> String { report("get_history", &error) })?;
@@ -147,7 +147,7 @@ impl ToolServer {
         let request: ListRequest = ListRequest::new(input.node_type, input.deleted)
             .map_err(|error: ValidationError| -> String { report("list_nodes", &error.into()) })?;
         let list: NodeList = self
-            .nodes
+            .node_service
             .list(request)
             .await
             .map_err(|error: Error| -> String { report("list_nodes", &error) })?;

@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex, mpsc};
 
 use noera::common::errors::EmbeddingError;
-use noera::mcp::tool_server::ToolServer;
+use noera::mcp::mcp_tool_server::McpToolServer;
 use noera::retrieval::embedding::embedder::Embedder;
 use rmcp::ServiceExt;
 use rmcp::model::{CallToolRequestParams, CallToolResult};
@@ -88,10 +88,10 @@ pub async fn connect(pool: PgPool) -> Client {
 }
 
 pub async fn connect_with(pool: PgPool, embedder: Arc<dyn Embedder>) -> Client {
-    connect_to(ToolServer::new(pool, embedder)).await
+    connect_to(McpToolServer::new(pool, embedder)).await
 }
 
-pub async fn connect_to(server: ToolServer) -> Client {
+pub async fn connect_to(server: McpToolServer) -> Client {
     let (server_side, client_side): (DuplexStream, DuplexStream) = tokio::io::duplex(64 * 1024);
     tokio::spawn(async move { server.serve(server_side).await.unwrap().waiting().await });
     ().serve(client_side).await.unwrap()
