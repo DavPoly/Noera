@@ -9,9 +9,10 @@ use sqlx::PgPool;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+use super::embedding_status_model::{ListNotFullyEmbeddedInput, ListNotFullyEmbeddedOutput};
 use super::mcp_constants::{
-    CREATE_NODE_DESCRIPTION, GET_NODE_DESCRIPTION, SEARCH_DESCRIPTION, SERVER_INSTRUCTIONS,
-    SERVER_NAME,
+    CREATE_NODE_DESCRIPTION, GET_NODE_DESCRIPTION, LIST_NOT_FULLY_EMBEDDED_DESCRIPTION,
+    SEARCH_DESCRIPTION, SERVER_INSTRUCTIONS, SERVER_NAME,
 };
 use super::tool_model::{
     CreateNodeInput, GetNodeInput, NodeOutput, SavedNodeOutput, SearchInput, SearchOutput,
@@ -19,7 +20,9 @@ use super::tool_model::{
 use crate::common::errors::{EmbeddingError, Error, ValidationError};
 use crate::graph::edges::edge_service::EdgeService;
 use crate::graph::embedding_jobs::embedding_worker::EmbeddingWorker;
-use crate::graph::embedding_status::status_model::{EmbeddingState, NotFullyEmbeddedNotes};
+use crate::graph::embedding_status::status_model::{
+    EmbeddingState, NotFullyEmbeddedNotes, NotFullyEmbeddedRequest,
+};
 use crate::graph::node_model::{NewNode, Node};
 use crate::graph::node_service::NodeService;
 use crate::graph::node_types::type_service::TypeService;
@@ -117,7 +120,7 @@ impl ToolServer {
         // Read first, so that a note embedded meanwhile is not left out of both lists.
         let not_fully_embedded: NotFullyEmbeddedNotes = self
             .nodes
-            .not_fully_embedded_notes()
+            .not_fully_embedded_notes(NotFullyEmbeddedRequest::named_by_search())
             .await
             .map_err(|error: Error| -> String { report("search", &error) })?;
         let hits: Vec<SearchHit> = self
@@ -130,6 +133,28 @@ impl ToolServer {
             results: hits.into_iter().map(Into::into).collect(),
             not_fully_embedded: not_fully_embedded.into(),
         }))
+    }
+
+    #[tool(
+        description = LIST_NOT_FULLY_EMBEDDED_DESCRIPTION,
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_not_fully_embedded(
+        &self,
+        Parameters(input): Parameters<ListNotFullyEmbeddedInput>,
+    ) -> Result<Json<ListNotFullyEmbeddedOutput>, String> {
+        let request: NotFullyEmbeddedRequest =
+            NotFullyEmbeddedRequest::new(input.limit, input.offset).map_err(
+                |error: ValidationError| -> String {
+                    report("list_not_fully_embedded", &error.into())
+                },
+            )?;
+        let listed: NotFullyEmbeddedNotes = self
+            .nodes
+            .not_fully_embedded_notes(request)
+            .await
+            .map_err(|error: Error| -> String { report("list_not_fully_embedded", &error) })?;
+        Ok(Json(ListNotFullyEmbeddedOutput::new(request, listed)))
     }
 }
 

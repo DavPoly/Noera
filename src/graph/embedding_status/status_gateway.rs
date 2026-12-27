@@ -1,11 +1,9 @@
 //! SQL for how far notes are embedded. A vector made by another model does not count.
 
-use sqlx::postgres::PgRow;
-use sqlx::{FromRow, PgPool, Row};
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use super::status_constants::MAX_LISTED_NOT_FULLY_EMBEDDED_NOTES;
-use super::status_model::{EmbeddingState, NotFullyEmbeddedNote, NotFullyEmbeddedNotes};
+use super::status_model::{EmbeddingState, NotFullyEmbeddedNote, NotFullyEmbeddedRequest};
 
 /// How far one node is embedded with `model`.
 ///
@@ -32,33 +30,45 @@ pub async fn node_state(
     })
 }
 
-/// The live nodes with a chunk that has no vector of `model`.
+/// The live nodes with a chunk that has no vector of `model`: failed ones first, then the
+/// latest change first.
 ///
 /// # Errors
 ///
 /// Returns an error when the query fails.
-pub async fn not_fully_embedded_notes(
-    pool: &PgPool,
+pub async fn list_not_fully_embedded(
+    connection: &mut PgConnection,
     model: &str,
-) -> Result<NotFullyEmbeddedNotes, sqlx::Error> {
-    // The window counts every node before the limit cuts the list.
-    let rows: Vec<PgRow> = sqlx::query(
-        "SELECT n.id, n.title, bool_or(c.embed_error IS NOT NULL) AS has_failed, \
-         count(*) OVER () AS total \
+    request: NotFullyEmbeddedRequest,
+) -> Result<Vec<NotFullyEmbeddedNote>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT n.id, n.title, min(c.embed_error) AS reason \
          FROM nodes n JOIN chunks c ON c.node_id = n.id \
          WHERE n.deleted_at IS NULL AND (c.embedding IS NULL OR c.model <> $1) \
-         GROUP BY n.id ORDER BY has_failed DESC, n.updated_at DESC, n.id LIMIT $2",
+         GROUP BY n.id \
+         ORDER BY min(c.embed_error) IS NULL, n.updated_at DESC, n.id LIMIT $2 OFFSET $3",
     )
     .bind(model)
-    .bind(i64::from(MAX_LISTED_NOT_FULLY_EMBEDDED_NOTES))
-    .fetch_all(pool)
-    .await?;
-    let total: i64 = match rows.first() {
-        Some(row) => row.try_get("total")?,
-        None => 0,
-    };
-    let collected: Result<Vec<NotFullyEmbeddedNote>, sqlx::Error> =
-        rows.iter().map(NotFullyEmbeddedNote::from_row).collect();
-    let notes: Vec<NotFullyEmbeddedNote> = collected?;
-    Ok(NotFullyEmbeddedNotes { notes, total })
+    .bind(i64::from(request.limit()))
+    .bind(i64::from(request.offset()))
+    .fetch_all(connection)
+    .await
+}
+
+/// How many nodes [`list_not_fully_embedded`] has over all its pages.
+///
+/// # Errors
+///
+/// Returns an error when the query fails.
+pub async fn count_not_fully_embedded(
+    connection: &mut PgConnection,
+    model: &str,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT count(DISTINCT n.id) FROM nodes n JOIN chunks c ON c.node_id = n.id \
+         WHERE n.deleted_at IS NULL AND (c.embedding IS NULL OR c.model <> $1)",
+    )
+    .bind(model)
+    .fetch_one(connection)
+    .await
 }

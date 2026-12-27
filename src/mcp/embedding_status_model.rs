@@ -1,10 +1,13 @@
 //! How the tools say whether `search` can find a note.
 
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
+use crate::graph::embedding_status::status_constants::{
+    DEFAULT_NOT_FULLY_EMBEDDED_PAGE, MAX_NOT_FULLY_EMBEDDED_PAGE,
+};
 use crate::graph::embedding_status::status_model::{
-    EmbeddingState, NotFullyEmbeddedNote, NotFullyEmbeddedNotes,
+    EmbeddingState, NotFullyEmbeddedNote, NotFullyEmbeddedNotes, NotFullyEmbeddedRequest,
 };
 
 /// Whether `search` can find all of a node.
@@ -70,15 +73,86 @@ pub struct NotFullyEmbeddedNoteOutput {
 
 impl From<NotFullyEmbeddedNote> for NotFullyEmbeddedNoteOutput {
     fn from(note: NotFullyEmbeddedNote) -> Self {
-        let state: EmbeddingStateName = if note.has_failed {
-            EmbeddingStateName::Failed
-        } else {
-            EmbeddingStateName::Pending
+        let state: EmbeddingStateName = match note.reason {
+            Some(_) => EmbeddingStateName::Failed,
+            None => EmbeddingStateName::Pending,
         };
         Self {
             id: note.id.to_string(),
             title: note.title,
             state,
+        }
+    }
+}
+
+/// Input of `list_not_fully_embedded`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ListNotFullyEmbeddedInput {
+    /// Largest number of notes.
+    #[serde(default = "default_page_limit")]
+    #[schemars(range(min = 1, max = MAX_NOT_FULLY_EMBEDDED_PAGE))]
+    pub limit: u32,
+    /// Number of notes to skip.
+    #[serde(default)]
+    pub offset: u32,
+}
+
+fn default_page_limit() -> u32 {
+    DEFAULT_NOT_FULLY_EMBEDDED_PAGE
+}
+
+/// Output of `list_not_fully_embedded`.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ListNotFullyEmbeddedOutput {
+    /// Failed ones first, then the latest change first.
+    pub notes: Vec<PagedNoteOutput>,
+    /// Number of such notes, on every page.
+    pub total: i64,
+    /// Number of notes skipped.
+    pub offset: u32,
+    /// The `offset` of the next page, or null on the last one.
+    pub next_offset: Option<i64>,
+}
+
+impl ListNotFullyEmbeddedOutput {
+    /// Describes the page that was asked for.
+    #[must_use]
+    pub fn new(request: NotFullyEmbeddedRequest, listed: NotFullyEmbeddedNotes) -> Self {
+        let offset: u32 = request.offset();
+        let count: i64 = i64::try_from(listed.notes.len()).unwrap_or(i64::MAX);
+        let end: i64 = i64::from(offset).saturating_add(count);
+        Self {
+            notes: listed.notes.into_iter().map(Into::into).collect(),
+            total: listed.total,
+            offset,
+            next_offset: (end < listed.total).then_some(end),
+        }
+    }
+}
+
+/// One note of a page.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct PagedNoteOutput {
+    /// Identifier of the node.
+    pub id: String,
+    /// Name of the node.
+    pub title: String,
+    /// `pending` or `failed`, and why it failed.
+    #[serde(flatten)]
+    pub status: EmbeddingStatusOutput,
+}
+
+impl From<NotFullyEmbeddedNote> for PagedNoteOutput {
+    fn from(note: NotFullyEmbeddedNote) -> Self {
+        let state: EmbeddingState = match note.reason {
+            Some(reason) => EmbeddingState::Failed(reason),
+            None => EmbeddingState::Pending,
+        };
+        Self {
+            id: note.id.to_string(),
+            title: note.title,
+            status: state.into(),
         }
     }
 }

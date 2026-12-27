@@ -7,7 +7,9 @@ use uuid::Uuid;
 
 use super::chunks::chunk_service;
 use super::embedding_status::status_gateway;
-use super::embedding_status::status_model::{EmbeddingState, NotFullyEmbeddedNotes};
+use super::embedding_status::status_model::{
+    EmbeddingState, NotFullyEmbeddedNote, NotFullyEmbeddedNotes, NotFullyEmbeddedRequest,
+};
 use super::node_gateway;
 use super::node_model::{ListRequest, NewNode, Node, NodeList, NodeSummary};
 use super::node_types::type_gateway;
@@ -88,14 +90,24 @@ impl NodeService {
         Ok(status_gateway::node_state(&self.pool, id, model).await?)
     }
 
-    /// The live nodes that `search` cannot fully see yet.
+    /// A page of the live nodes that `search` cannot fully see yet, and the count of all
+    /// of them, both as of the same moment.
     ///
     /// # Errors
     ///
     /// Returns [`Error::Database`].
-    pub async fn not_fully_embedded_notes(&self) -> Result<NotFullyEmbeddedNotes, Error> {
+    pub async fn not_fully_embedded_notes(
+        &self,
+        request: NotFullyEmbeddedRequest,
+    ) -> Result<NotFullyEmbeddedNotes, Error> {
         let model: &str = self.embedder.model_name();
-        Ok(status_gateway::not_fully_embedded_notes(&self.pool, model).await?)
+        let mut snapshot: Transaction<'static, Postgres> =
+            node_gateway::begin_snapshot(&self.pool).await?;
+        let notes: Vec<NotFullyEmbeddedNote> =
+            status_gateway::list_not_fully_embedded(&mut snapshot, model, request).await?;
+        let total: i64 = status_gateway::count_not_fully_embedded(&mut snapshot, model).await?;
+        snapshot.commit().await?;
+        Ok(NotFullyEmbeddedNotes { notes, total })
     }
 
     /// The newest live or deleted nodes up to the cap, latest change first, and the count

@@ -83,6 +83,7 @@ async fn every_tool_publishes_a_description_and_schemas(pool: PgPool) {
             "get_history",
             "get_node",
             "list_nodes",
+            "list_not_fully_embedded",
             "list_types_and_relations",
             "neighbors",
             "restore_node",
