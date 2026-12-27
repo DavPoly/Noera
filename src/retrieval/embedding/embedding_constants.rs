@@ -2,6 +2,8 @@
 
 /// Hugging Face repository of the model; also stored with every vector.
 pub const MODEL_REPOSITORY: &str = "google/embeddinggemma-2";
+/// Numbers in a vector; the database column holds exactly this many.
+pub const EMBEDDING_DIMENSIONS: usize = 768;
 /// Longest text in tokens that is embedded; longer text is rejected, never cut off.
 /// It keeps one embedding under 2.5 GB of memory and about 10 seconds on 4 CPU cores,
 /// and leaves room for a full title, headings and chunk of digits or Chinese.

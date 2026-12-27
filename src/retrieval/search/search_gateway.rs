@@ -7,8 +7,9 @@ use super::search_model::SearchHit;
 
 /// Chunks of live nodes closest to the vector, closest first.
 ///
-/// Only vectors made by `model` are compared. Every one is compared: an approximate index
-/// would pick its candidates before deleted nodes and other models are filtered out.
+/// Only vectors made by `model` are compared; chunks without one are skipped. Every one
+/// is compared: an approximate index would pick its candidates before deleted nodes and
+/// other models are filtered out.
 ///
 /// # Errors
 ///
@@ -23,7 +24,7 @@ pub async fn nearest_chunks(
         "SELECT n.id AS node_id, n.node_type, n.title, c.content AS chunk, \
          1 - (c.embedding <=> $1) AS score \
          FROM chunks c JOIN nodes n ON n.id = c.node_id \
-         WHERE n.deleted_at IS NULL AND c.model = $2 \
+         WHERE n.deleted_at IS NULL AND c.model = $2 AND c.embedding IS NOT NULL \
          ORDER BY c.embedding <=> $1 LIMIT $3",
     )
     .bind(embedding)

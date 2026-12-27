@@ -10,7 +10,7 @@ use std::process::{Child, Command, Output, Stdio};
 #[test]
 fn unexpected_first_message_is_not_printed() {
     let mut server: Child = Command::new(env!("CARGO_BIN_EXE_noera"))
-        // Nothing connects to the database or opens the model before the handshake.
+        // No database listens here: the server starts anyway, and opens no model.
         .env("DATABASE_URL", "postgres://noera@127.0.0.1:1/noera")
         .env("FASTEMBED_CACHE_DIR", std::env::temp_dir())
         .stdin(Stdio::piped())
