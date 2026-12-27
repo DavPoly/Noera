@@ -47,7 +47,7 @@ about \"heating\" can find a note about a boiler. Ask in a full sentence or a sh
 any language. Input: `query` (1 to 2000 characters, not blank) and optionally `limit` (1 to 20, \
 default 5). Returns `results`, best first, each with `node_id`, `type`, `title`, `chunk` and \
 `score` (cosine similarity, at most 1; higher is closer). A long node has several chunks and \
-can appear more than once. `related_unembedded_chunks` holds at most 5 chunks not embedded \
+can appear more than once. `related_unembedded_chunks` holds at most 20 chunks not embedded \
 yet, of the result notes or notes connected to them, each with `node_id`, `title`, \
 `heading_path`, `content` and `related_by` (`same_note` or `linked_note`); they were not \
 compared with the query, so judge their relevance. `not_fully_embedded` lists live notes not fully \

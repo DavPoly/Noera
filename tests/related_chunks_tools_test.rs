@@ -112,22 +112,26 @@ async fn chunks_of_result_notes_come_before_linked_ones_up_to_the_cap(pool: PgPo
     leave_unembedded(&pool, "# B%").await;
     leave_unembedded(&pool, "# C%").await;
     leave_unembedded(&pool, "# D%").await;
-    let linked: Value = create(&client, "Linked", &sections(&["E", "F", "G"])).await;
+    let headings: Vec<String> = (0..MAX_RELATED_UNEMBEDDED_CHUNKS)
+        .map(|i: u32| -> String { format!("E{i}") })
+        .collect();
+    let headings: Vec<&str> = headings.iter().map(String::as_str).collect();
+    let linked: Value = create(&client, "Linked", &sections(&headings)).await;
     link(&client, &linked, &boiler).await;
 
     let found: Vec<(String, String, String)> = related(&client).await;
 
-    assert_eq!(found.len(), MAX_RELATED_UNEMBEDDED_CHUNKS as usize);
-    assert_eq!(
-        found,
-        [
-            chunk("Boiler", &section("B"), "same_note"),
-            chunk("Boiler", &section("C"), "same_note"),
-            chunk("Boiler", &section("D"), "same_note"),
-            chunk("Linked", &section("E"), "linked_note"),
-            chunk("Linked", &section("F"), "linked_note")
-        ]
-    );
+    let own = ["B", "C", "D"]
+        .map(|h: &str| -> (String, String, String) { chunk("Boiler", &section(h), "same_note") });
+    let others = headings.iter().map(|h: &&str| -> (String, String, String) {
+        chunk("Linked", &section(h), "linked_note")
+    });
+    let expected: Vec<(String, String, String)> = own
+        .into_iter()
+        .chain(others)
+        .take(MAX_RELATED_UNEMBEDDED_CHUNKS as usize)
+        .collect();
+    assert_eq!(found, expected);
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
