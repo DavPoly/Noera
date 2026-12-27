@@ -15,10 +15,15 @@ pub trait Embedder: Send + Sync {
 
     /// Checks that a document can be embedded, without running the model.
     ///
+    /// Accepts every document by default. Models with a token limit override this;
+    /// [`Embedder::embed_document`] still enforces the limit.
+    ///
     /// # Errors
     ///
     /// Returns [`EmbeddingError`] when the text is too long or cannot be split into tokens.
-    fn check_document(&self, title: &str, body: &str) -> Result<(), EmbeddingError>;
+    fn check_document(&self, _title: &str, _body: &str) -> Result<(), EmbeddingError> {
+        Ok(())
+    }
 
     /// Vector of a document to be found later.
     ///
@@ -71,10 +76,6 @@ mod tests {
     impl Embedder for UnusedEmbedder {
         fn model_name(&self) -> &'static str {
             "unused"
-        }
-
-        fn check_document(&self, _title: &str, _body: &str) -> Result<(), EmbeddingError> {
-            Ok(())
         }
 
         fn embed_document(&self, _title: &str, _body: &str) -> Result<Vec<f32>, EmbeddingError> {

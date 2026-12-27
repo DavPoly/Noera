@@ -28,10 +28,6 @@ impl Embedder for FailingEmbedder {
         "failing-test-model"
     }
 
-    fn check_document(&self, _title: &str, _body: &str) -> Result<(), EmbeddingError> {
-        Ok(())
-    }
-
     fn embed_document(&self, _title: &str, _body: &str) -> Result<Vec<f32>, EmbeddingError> {
         Err(EmbeddingError::Model("no model".to_owned()))
     }
@@ -68,10 +64,6 @@ struct BarrierEmbedder(Barrier);
 impl Embedder for BarrierEmbedder {
     fn model_name(&self) -> &'static str {
         "barrier-test-model"
-    }
-
-    fn check_document(&self, _title: &str, _body: &str) -> Result<(), EmbeddingError> {
-        Ok(())
     }
 
     fn embed_document(&self, title: &str, body: &str) -> Result<Vec<f32>, EmbeddingError> {

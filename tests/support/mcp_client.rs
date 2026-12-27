@@ -40,10 +40,6 @@ impl Embedder for HeldEmbedder {
         "held-test-model"
     }
 
-    fn check_document(&self, _title: &str, _body: &str) -> Result<(), EmbeddingError> {
-        Ok(())
-    }
-
     fn embed_document(&self, title: &str, body: &str) -> Result<Vec<f32>, EmbeddingError> {
         self.started.send(()).unwrap();
         self.release.lock().unwrap().recv().unwrap();
