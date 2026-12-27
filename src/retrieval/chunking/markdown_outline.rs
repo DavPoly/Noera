@@ -8,6 +8,8 @@ use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 #[derive(Debug, Default)]
 pub(super) struct Section {
     pub(super) heading_path: Vec<String>,
+    /// How many titles of `heading_path` come from headings above the section's own.
+    pub(super) parent_titles: usize,
     pub(super) range: Range<usize>,
 }
 
@@ -61,6 +63,8 @@ pub(super) fn outline(body: &str) -> Vec<Section> {
                     headings.retain(|(open, _): &(HeadingLevel, String)| -> bool { *open < level });
                     headings.push((level, title.trim().to_owned()));
                     current.heading_path = heading_path(&headings);
+                    let own_titles: usize = usize::from(!title.trim().is_empty());
+                    current.parent_titles = current.heading_path.len() - own_titles;
                 }
             }
             Event::Text(text) | Event::Code(text) => title.push_str(&text),
