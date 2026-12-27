@@ -5,7 +5,7 @@ use sqlx::pool::PoolConnection;
 use sqlx::{PgPool, Postgres};
 use uuid::Uuid;
 
-use super::worker_constants::WORKER_LOCK_KEY;
+use super::worker_constants::EMBEDDING_LOCK_KEY;
 
 /// A chunk that waits for its vector.
 #[derive(Debug, sqlx::FromRow)]
@@ -22,7 +22,7 @@ pub struct PendingChunk {
     pub content: String,
 }
 
-/// A connection that holds the worker lock, or `None` while another worker has it.
+/// A connection that holds the embedding lock, or `None` while another worker has it.
 ///
 /// The lock belongs to the database session, so it needs no transaction. The connection is
 /// closed when dropped, and Postgres frees the lock with it, also when a process dies.
@@ -34,7 +34,7 @@ pub async fn try_lock(pool: &PgPool) -> Result<Option<PoolConnection<Postgres>>,
     let mut connection: PoolConnection<Postgres> = pool.acquire().await?;
     connection.close_on_drop();
     let is_locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock($1)")
-        .bind(WORKER_LOCK_KEY)
+        .bind(EMBEDDING_LOCK_KEY)
         .fetch_one(&mut *connection)
         .await?;
     Ok(is_locked.then_some(connection))
@@ -47,7 +47,7 @@ pub async fn try_lock(pool: &PgPool) -> Result<Option<PoolConnection<Postgres>>,
 /// Returns an error when the query fails.
 pub async fn unlock(mut connection: PoolConnection<Postgres>) -> Result<(), sqlx::Error> {
     sqlx::query("SELECT pg_advisory_unlock($1)")
-        .bind(WORKER_LOCK_KEY)
+        .bind(EMBEDDING_LOCK_KEY)
         .execute(&mut *connection)
         .await?;
     Ok(())
