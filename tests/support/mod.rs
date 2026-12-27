@@ -34,7 +34,14 @@ impl Embedder for WordEmbedder {
 // Not every test crate uses every helper.
 #[allow(dead_code)]
 pub async fn index(pool: &PgPool) {
-    IndexWorker::new(pool.clone(), Arc::new(WordEmbedder))
+    index_with(pool, Arc::new(WordEmbedder)).await;
+}
+
+/// Runs the worker with this embedder over every waiting chunk.
+// Not every test crate uses every helper.
+#[allow(dead_code)]
+pub async fn index_with(pool: &PgPool, embedder: Arc<dyn Embedder>) {
+    IndexWorker::new(pool.clone(), embedder)
         .index_pending()
         .await
         .unwrap();

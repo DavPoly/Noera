@@ -24,8 +24,8 @@ use noera::retrieval::search::search_service::SearchService;
 use pgvector::Vector;
 use serde_json::json;
 use sqlx::PgPool;
-use support::WordEmbedder;
 use support::mcp_client::{Client, HeldEmbedder, call, connect_to};
+use support::{WordEmbedder, index_with};
 
 /// Content, whether it has a vector of the word model and why not.
 type State = (String, bool, Option<String>);
@@ -106,13 +106,6 @@ fn waiting(content: &str) -> State {
 
 fn ready(content: &str) -> State {
     (content.to_owned(), true, None)
-}
-
-async fn index_with(pool: &PgPool, embedder: Arc<dyn Embedder>) {
-    IndexWorker::new(pool.clone(), embedder)
-        .index_pending()
-        .await
-        .unwrap();
 }
 
 /// Waits until the held embedder starts on a chunk.

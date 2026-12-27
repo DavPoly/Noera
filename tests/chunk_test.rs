@@ -10,14 +10,13 @@ use std::sync::{Arc, Mutex};
 use noera::common::database::MIGRATOR;
 use noera::common::errors::{EmbeddingError, Error};
 use noera::graph::chunks::chunk_constants::{MAX_CHUNK_CHARS, MAX_CHUNKS, MAX_HEADING_PATH_CHARS};
-use noera::graph::indexing::index_worker::IndexWorker;
 use noera::graph::node_model::{NewNode, Node};
 use noera::graph::node_service::NodeService;
 use noera::graph::versioning::version_model::{NodeEdit, Target};
 use noera::graph::versioning::version_service::VersionService;
 use noera::retrieval::embedding::embedder::Embedder;
 use sqlx::PgPool;
-use support::WordEmbedder;
+use support::{WordEmbedder, index_with};
 use uuid::Uuid;
 
 /// Ordinal, heading path and content.
@@ -60,14 +59,6 @@ async fn save(pool: &PgPool, embedder: Arc<dyn Embedder>, body: &str) -> Node {
         .create(node, || -> bool { false })
         .await
         .unwrap()
-}
-
-/// Embeds what is waiting, so that the embedder sees the documents.
-async fn index_with(pool: &PgPool, embedder: Arc<dyn Embedder>) {
-    IndexWorker::new(pool.clone(), embedder)
-        .index_pending()
-        .await
-        .unwrap();
 }
 
 async fn chunks(pool: &PgPool, id: Uuid) -> Vec<Chunk> {
