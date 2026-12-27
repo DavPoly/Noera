@@ -5,6 +5,7 @@
 pub mod mcp_client;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use noera::common::errors::EmbeddingError;
 use noera::graph::embedding_jobs::embedding_worker::EmbeddingWorker;
@@ -27,6 +28,29 @@ impl Embedder for WordEmbedder {
 
     fn embed_query(&self, query: &str) -> Result<Vec<f32>, EmbeddingError> {
         Ok(word_vector(query))
+    }
+}
+
+/// Embeds like [`WordEmbedder`], except that documents fail while it is switched off.
+// Not every test crate uses it.
+#[allow(dead_code)]
+#[derive(Default)]
+pub struct SwitchEmbedder(pub AtomicBool);
+
+impl Embedder for SwitchEmbedder {
+    fn model_name(&self) -> &'static str {
+        WordEmbedder.model_name()
+    }
+
+    fn embed_document(&self, title: &str, body: &str) -> Result<Vec<f32>, EmbeddingError> {
+        if self.0.load(Ordering::SeqCst) {
+            return Err(EmbeddingError::Model("switched off".to_owned()));
+        }
+        WordEmbedder.embed_document(title, body)
+    }
+
+    fn embed_query(&self, query: &str) -> Result<Vec<f32>, EmbeddingError> {
+        WordEmbedder.embed_query(query)
     }
 }
 
