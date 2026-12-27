@@ -27,9 +27,10 @@ pub(crate) struct EmbeddedChunk {
 ///
 /// # Errors
 ///
-/// Returns [`Error::TooManyChunks`] or [`Error::Embedding`] before anything is embedded,
-/// [`Error::Embedding`] when embedding fails, or [`Error::Cancelled`] when `is_cancelled`
-/// says between two chunks that the caller gave up.
+/// - [`Error::TooManyChunks`] when the body splits into too many chunks.
+/// - [`Error::Embedding`] when a chunk is too long, raised before any chunk is embedded, or
+///   when the model fails.
+/// - [`Error::Cancelled`] when `is_cancelled` says between two chunks that the caller gave up.
 pub(crate) async fn embed_chunks(
     embedder: &Arc<dyn Embedder>,
     title: &str,
@@ -69,6 +70,7 @@ async fn prepare_chunks(
     Ok(checked)
 }
 
+/// Reports `TooLong` as `ChunkTooLong`, so the error says that a chunk is at fault.
 fn check_chunk(model: &dyn Embedder, title: &str, chunk: &Chunk) -> Result<(), EmbeddingError> {
     let (heading_title, text): (String, String) =
         embedded_document(title, &chunk.heading_path, &chunk.content);

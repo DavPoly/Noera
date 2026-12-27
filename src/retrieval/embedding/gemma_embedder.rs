@@ -13,7 +13,9 @@ use super::embedding_constants::{
 use super::token_counter::TokenCounter;
 use crate::common::errors::EmbeddingError;
 
-struct LoadedModel(EmbeddingGemma2TextEmbedding);
+struct LoadedModel {
+    model: EmbeddingGemma2TextEmbedding,
+}
 
 impl LoadedModel {
     fn from_hub() -> Result<Self, EmbeddingError> {
@@ -29,7 +31,7 @@ impl LoadedModel {
         })?;
         // The library only warns when the file that defines the prompts is missing.
         single_vector(model.embed_with_prompt(&[PROBE_QUERY], Some(QUERY_PROMPT_NAME)))?;
-        Ok(Self(model))
+        Ok(Self { model })
     }
 }
 
@@ -52,7 +54,8 @@ impl GemmaEmbedder {
     /// embed a query. A later call tries again.
     pub fn load(&self) -> Result<(), EmbeddingError> {
         self.with_model(|_: &LoadedModel| -> Result<(), EmbeddingError> { Ok(()) })?;
-        self.cached_counter().map(|_: Arc<TokenCounter>| -> () {})
+        self.cached_counter()?;
+        Ok(())
     }
 
     fn cached_counter(&self) -> Result<Arc<TokenCounter>, EmbeddingError> {
@@ -92,17 +95,14 @@ impl Embedder for GemmaEmbedder {
             self.load()?;
             self.cached_counter()?
         };
-        let text: String = format!("{}{body}", document_prefix(title));
-        counter.ensure_fits(&text, MAX_INPUT_TOKENS)
+        ensure_document_fits(&counter, &document_prefix(title), body)
     }
 
     fn embed_document(&self, title: &str, body: &str) -> Result<Vec<f32>, EmbeddingError> {
         let prefix: String = document_prefix(title);
         self.with_model(|loaded: &LoadedModel| -> Result<Vec<f32>, EmbeddingError> {
-            let text: String = format!("{prefix}{body}");
-            self.cached_counter()?
-                .ensure_fits(&text, MAX_INPUT_TOKENS)?;
-            single_vector(loaded.0.embed_with_prompt_text(&[body], &prefix))
+            ensure_document_fits(&*self.cached_counter()?, &prefix, body)?;
+            single_vector(loaded.model.embed_with_prompt_text(&[body], &prefix))
         })
     }
 
@@ -113,7 +113,7 @@ impl Embedder for GemmaEmbedder {
                 .ensure_fits(query, MAX_INPUT_TOKENS)?;
             single_vector(
                 loaded
-                    .0
+                    .model
                     .embed_with_prompt(&[query], Some(QUERY_PROMPT_NAME)),
             )
         })
@@ -123,6 +123,15 @@ impl Embedder for GemmaEmbedder {
 /// What comes before the body of a document.
 fn document_prefix(title: &str) -> String {
     format!("{DOCUMENT_TITLE_PREFIX}{title}{DOCUMENT_TEXT_SEPARATOR}")
+}
+
+/// Checks that a document, its prefix included, is within the input limit.
+fn ensure_document_fits(
+    counter: &TokenCounter,
+    prefix: &str,
+    body: &str,
+) -> Result<(), EmbeddingError> {
+    counter.ensure_fits(&format!("{prefix}{body}"), MAX_INPUT_TOKENS)
 }
 
 fn single_vector(
