@@ -6,7 +6,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::chunk_constants::{
-    HEADING_SEPARATOR, MAX_CHUNK_CHARS, MAX_CHUNKS, MAX_HEADING_PATH_CHARS,
+    HEADING_SEPARATOR, MAX_CHUNK_CHARS, MAX_CHUNKS, MAX_HEADING_PATH_CHARS, MIN_CHUNK_CHARS,
 };
 use crate::common::errors::{EmbeddingError, Error};
 use crate::graph::node_gateway::{self, NewChunk};
@@ -66,7 +66,12 @@ fn check_chunk(model: &dyn Embedder, title: &str, chunk: &Chunk) -> Result<(), E
 
 /// The chunks of a body, at least one and at most [`MAX_CHUNKS`].
 fn split_body(body: &str) -> Result<Vec<Chunk>, Error> {
-    let mut chunks: Vec<Chunk> = split_markdown(body, MAX_CHUNK_CHARS);
+    let mut chunks: Vec<Chunk> = split_markdown(
+        body,
+        MIN_CHUNK_CHARS,
+        MAX_CHUNK_CHARS,
+        MAX_HEADING_PATH_CHARS,
+    );
     if chunks.len() > MAX_CHUNKS {
         return Err(Error::TooManyChunks {
             count: chunks.len(),
@@ -129,4 +134,23 @@ pub(crate) async fn replace_chunks(
         node_gateway::insert_chunk(connection, new_chunk).await?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn too_many_chunks_are_refused() {
+        let section: String = format!("# a\n\n{}\n\n", "b".repeat(MAX_CHUNK_CHARS - 10));
+
+        let allowed: Result<Vec<Chunk>, Error> = split_body(&section.repeat(MAX_CHUNKS));
+        let refused: Result<Vec<Chunk>, Error> = split_body(&section.repeat(MAX_CHUNKS + 1));
+
+        assert!(allowed.is_ok_and(|chunks: Vec<Chunk>| -> bool { chunks.len() == MAX_CHUNKS }));
+        assert!(matches!(
+            refused,
+            Err(Error::TooManyChunks { count, .. }) if count == MAX_CHUNKS + 1
+        ));
+    }
 }

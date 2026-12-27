@@ -9,7 +9,21 @@ use noera::graph::search_context::context_constants::MAX_RELATED_UNEMBEDDED_CHUN
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use support::mcp_client::{Client, call, connect, output};
-use support::{embed, leave_unembedded};
+use support::{embed, leave_unembedded, long_text};
+
+/// A section long enough to have a chunk of its own.
+fn section(heading: &str) -> String {
+    format!("# {heading}\n\n{}", long_text())
+}
+
+/// A body of one such section under each heading.
+fn sections(headings: &[&str]) -> String {
+    let sections: Vec<String> = headings
+        .iter()
+        .map(|h: &&str| -> String { section(h) })
+        .collect();
+    sections.join("\n\n")
+}
 
 async fn create(client: &Client, title: &str, body: &str) -> Value {
     let note: Value = json!({ "title": title, "body": body });
@@ -50,7 +64,7 @@ fn chunk(title: &str, content: &str, related_by: &str) -> (String, String, Strin
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn unembedded_chunk_of_a_result_note_is_returned_with_its_headings(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
-    let id: Value = create(&client, "Boiler", "# One\n\nA\n\n# Two\n\nB").await;
+    let id: Value = create(&client, "Boiler", &sections(&["One", "Two"])).await;
     embed(&pool).await;
     leave_unembedded(&pool, "# Two%").await;
 
@@ -60,7 +74,7 @@ async fn unembedded_chunk_of_a_result_note_is_returned_with_its_headings(pool: P
         found["related_unembedded_chunks"],
         json!([{
             "node_id": id, "title": "Boiler", "heading_path": ["Two"],
-            "content": "# Two\n\nB", "related_by": "same_note"
+            "content": section("Two"), "related_by": "same_note"
         }])
     );
 }
@@ -93,12 +107,12 @@ async fn notes_linked_in_either_direction_are_related(pool: PgPool) {
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn chunks_of_result_notes_come_before_linked_ones_up_to_the_cap(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
-    let boiler: Value = create(&client, "Boiler", "# A\n\n# B\n\n# C\n\n# D").await;
+    let boiler: Value = create(&client, "Boiler", &sections(&["A", "B", "C", "D"])).await;
     embed(&pool).await;
-    leave_unembedded(&pool, "# B").await;
-    leave_unembedded(&pool, "# C").await;
-    leave_unembedded(&pool, "# D").await;
-    let linked: Value = create(&client, "Linked", "# E\n\n# F\n\n# G").await;
+    leave_unembedded(&pool, "# B%").await;
+    leave_unembedded(&pool, "# C%").await;
+    leave_unembedded(&pool, "# D%").await;
+    let linked: Value = create(&client, "Linked", &sections(&["E", "F", "G"])).await;
     link(&client, &linked, &boiler).await;
 
     let found: Vec<(String, String, String)> = related(&client).await;
@@ -107,11 +121,11 @@ async fn chunks_of_result_notes_come_before_linked_ones_up_to_the_cap(pool: PgPo
     assert_eq!(
         found,
         [
-            chunk("Boiler", "# B", "same_note"),
-            chunk("Boiler", "# C", "same_note"),
-            chunk("Boiler", "# D", "same_note"),
-            chunk("Linked", "# E", "linked_note"),
-            chunk("Linked", "# F", "linked_note")
+            chunk("Boiler", &section("B"), "same_note"),
+            chunk("Boiler", &section("C"), "same_note"),
+            chunk("Boiler", &section("D"), "same_note"),
+            chunk("Linked", &section("E"), "linked_note"),
+            chunk("Linked", &section("F"), "linked_note")
         ]
     );
 }
@@ -141,10 +155,10 @@ async fn linked_chunks_follow_the_order_of_the_results(pool: PgPool) {
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn chunk_related_in_several_ways_is_returned_once(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
-    let first: Value = create(&client, "Boiler", "# A\n\n# B").await;
-    let second: Value = create(&client, "Boiler too", "# C\n\n# D").await;
+    let first: Value = create(&client, "Boiler", &sections(&["A", "B"])).await;
+    let second: Value = create(&client, "Boiler too", &sections(&["C", "D"])).await;
     embed(&pool).await;
-    leave_unembedded(&pool, "# B").await;
+    leave_unembedded(&pool, "# B%").await;
     let shared: Value = create(&client, "Shared", "Invoice").await;
     link(&client, &first, &second).await;
     link(&client, &first, &shared).await;
@@ -155,7 +169,7 @@ async fn chunk_related_in_several_ways_is_returned_once(pool: PgPool) {
     assert_eq!(
         found,
         [
-            chunk("Boiler", "# B", "same_note"),
+            chunk("Boiler", &section("B"), "same_note"),
             chunk("Shared", "Invoice", "linked_note")
         ]
     );
