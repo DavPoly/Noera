@@ -30,7 +30,8 @@ pub(crate) struct EmbeddedChunk {
 /// - [`Error::TooManyChunks`] when the body splits into too many chunks.
 /// - [`Error::Embedding`] when a chunk is too long, raised before any chunk is embedded, or
 ///   when the model fails.
-/// - [`Error::Cancelled`] when `is_cancelled` says between two chunks that the caller gave up.
+/// - [`Error::Cancelled`] when `is_cancelled` says, at the start or between two chunks, that
+///   the caller gave up.
 pub(crate) async fn embed_chunks(
     embedder: &Arc<dyn Embedder>,
     title: &str,
@@ -38,6 +39,9 @@ pub(crate) async fn embed_chunks(
     // Borrowed mutably so that the future stays `Send` without the closure being `Sync`.
     is_cancelled: &mut (impl Fn() -> bool + Send),
 ) -> Result<Vec<EmbeddedChunk>, Error> {
+    if is_cancelled() {
+        return Err(Error::Cancelled);
+    }
     let chunks: Vec<Chunk> = prepare_chunks(embedder, title, body).await?;
     let mut ready: Vec<EmbeddedChunk> = Vec::with_capacity(chunks.len());
     for chunk in chunks {

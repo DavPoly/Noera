@@ -170,6 +170,19 @@ async fn cancelling_between_chunks_stops_embedding(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
+async fn cancelled_save_does_not_check_chunks(pool: PgPool) {
+    let embedder: Arc<RecordingEmbedder> = Arc::default();
+    let node: NewNode =
+        NewNode::new("note".to_owned(), "Japan".to_owned(), DENSE.to_owned()).unwrap();
+
+    let result: Result<Node, Error> = NodeService::new(pool, embedder)
+        .create(node, || -> bool { true })
+        .await;
+
+    assert!(matches!(result, Err(Error::Cancelled)));
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
 async fn too_many_chunks_are_refused_before_embedding(pool: PgPool) {
     let embedder: Arc<RecordingEmbedder> = Arc::default();
     let node: Node = save(&pool, Arc::new(WordEmbedder), &"# a\n".repeat(MAX_CHUNKS)).await;
