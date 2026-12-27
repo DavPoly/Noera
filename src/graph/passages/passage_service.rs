@@ -6,10 +6,10 @@ use pgvector::Vector;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::common::errors::{EmbeddingError, Error};
-use crate::graph::node_constants::{
+use super::passage_constants::{
     HEADING_SEPARATOR, MAX_HEADING_PATH_CHARS, MAX_PASSAGE_CHARS, MAX_PASSAGES,
 };
+use crate::common::errors::{EmbeddingError, Error};
 use crate::graph::node_gateway::{self, NewChunk};
 use crate::retrieval::chunking::passage_model::Passage;
 use crate::retrieval::chunking::split_markdown;
@@ -37,6 +37,19 @@ pub(crate) async fn embed_passages(
     // Borrowed mutably so that the future stays `Send` without the closure being `Sync`.
     is_cancelled: &mut (impl Fn() -> bool + Send),
 ) -> Result<Vec<EmbeddedPassage>, Error> {
+    let passages: Vec<Passage> = split_body(body)?;
+    let mut ready: Vec<EmbeddedPassage> = Vec::with_capacity(passages.len());
+    for passage in passages {
+        if is_cancelled() {
+            return Err(Error::Cancelled);
+        }
+        ready.push(embed_passage(embedder, title, passage).await?);
+    }
+    Ok(ready)
+}
+
+/// The passages of a body, at least one and at most [`MAX_PASSAGES`].
+fn split_body(body: &str) -> Result<Vec<Passage>, Error> {
     let mut passages: Vec<Passage> = split_markdown(body, MAX_PASSAGE_CHARS);
     if passages.len() > MAX_PASSAGES {
         return Err(Error::TooManyPassages {
@@ -50,35 +63,37 @@ pub(crate) async fn embed_passages(
             content: String::new(),
         });
     }
-    let mut ready: Vec<EmbeddedPassage> = Vec::with_capacity(passages.len());
-    for passage in passages {
-        if is_cancelled() {
-            return Err(Error::Cancelled);
-        }
-        let heading_title: String = embedded_title(title, &passage.heading_path);
-        // Indentation can exceed the passage limit, so it is not embedded.
-        let text: String = passage.content.trim_start().to_owned();
-        let embedding: Vec<f32> = run_blocking(
-            embedder,
-            move |model: &dyn Embedder| -> Result<Vec<f32>, EmbeddingError> {
-                model.embed_document(&heading_title, &text)
-            },
-        )
-        .await
-        .map_err(|error: EmbeddingError| -> EmbeddingError {
-            match error {
-                EmbeddingError::TooLong { tokens, max } => {
-                    EmbeddingError::PassageTooLong { tokens, max }
-                }
-                other => other,
+    Ok(passages)
+}
+
+/// Embeds one passage under the node's title and its headings.
+async fn embed_passage(
+    embedder: &Arc<dyn Embedder>,
+    title: &str,
+    passage: Passage,
+) -> Result<EmbeddedPassage, Error> {
+    let heading_title: String = embedded_title(title, &passage.heading_path);
+    // Indentation can exceed the passage limit, so it is not embedded.
+    let text: String = passage.content.trim_start().to_owned();
+    let embedding: Vec<f32> = run_blocking(
+        embedder,
+        move |model: &dyn Embedder| -> Result<Vec<f32>, EmbeddingError> {
+            model.embed_document(&heading_title, &text)
+        },
+    )
+    .await
+    .map_err(|error: EmbeddingError| -> EmbeddingError {
+        match error {
+            EmbeddingError::TooLong { tokens, max } => {
+                EmbeddingError::PassageTooLong { tokens, max }
             }
-        })?;
-        ready.push(EmbeddedPassage {
-            passage,
-            embedding: Vector::from(embedding),
-        });
-    }
-    Ok(ready)
+            other => other,
+        }
+    })?;
+    Ok(EmbeddedPassage {
+        passage,
+        embedding: Vector::from(embedding),
+    })
 }
 
 /// The node's title followed by the headings, such as `Title > Trip > Food`. When the

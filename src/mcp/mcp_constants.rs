@@ -38,16 +38,15 @@ Fails when no node has the id or the database is unreachable. \
 Example: {\"id\": \"3f2b8c1e-5d4a-4b7e-9c1f-0a2b3c4d5e6f\"}";
 
 /// Description of `search`.
-pub const SEARCH_DESCRIPTION: &str = "Find saved nodes by meaning, not exact words: a \
-question about \"heating\" can find a note about a boiler. Ask in a full sentence or a short \
-phrase, in any language. Input: `query` (1 to 2000 characters, not blank) and optionally \
-`limit` (1 to 20, default 5). Returns `results`, best first, each with `node_id`, `type`, \
-`title`, `passage` and `score` (cosine similarity, at most 1; higher is closer). A long node \
-has several passages and can appear more than once. The nearest \
-passages are returned even when none is relevant, so judge each result. An empty list means \
-there is nothing to search: nothing is saved yet, or every node is deleted or was saved \
-with another embedding model. Deleted nodes are never returned. Changes nothing. \
-Example: {\"query\": \"When was the heating last checked?\", \"limit\": 3}";
+pub const SEARCH_DESCRIPTION: &str = "Find saved nodes by meaning, not exact words: a question \
+about \"heating\" can find a note about a boiler. Ask in a full sentence or a short phrase, in \
+any language. Input: `query` (1 to 2000 characters, not blank) and optionally `limit` (1 to 20, \
+default 5). Returns `results`, best first, each with `node_id`, `type`, `title`, `passage` and \
+`score` (cosine similarity, at most 1; higher is closer). A long node has several passages and \
+can appear more than once. The nearest passages are returned even when none is relevant, so judge \
+each result. An empty list means there is nothing to search: nothing is saved yet, or every node \
+is deleted or was saved with another embedding model. Deleted nodes are never returned. Changes \
+nothing. Example: {\"query\": \"When was the heating last checked?\", \"limit\": 3}";
 
 #[cfg(test)]
 mod tests {

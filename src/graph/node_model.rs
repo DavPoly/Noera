@@ -195,7 +195,7 @@ mod tests {
             body,
             Some(ValidationError::TooLong {
                 field: "body",
-                max: 20000
+                max: 20_000
             })
         );
     }

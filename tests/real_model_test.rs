@@ -10,9 +10,10 @@ use std::sync::Arc;
 
 use noera::common::config::Config;
 use noera::common::errors::EmbeddingError;
-use noera::graph::node_constants::{MAX_HEADING_PATH_CHARS, MAX_PASSAGE_CHARS, MAX_TITLE_CHARS};
+use noera::graph::node_constants::MAX_TITLE_CHARS;
 use noera::graph::node_model::NewNode;
 use noera::graph::node_service::NodeService;
+use noera::graph::passages::passage_constants::{MAX_HEADING_PATH_CHARS, MAX_PASSAGE_CHARS};
 use noera::retrieval::embedding::embedder::Embedder;
 use noera::retrieval::embedding::gemma_embedder::GemmaEmbedder;
 use noera::retrieval::search::search_model::{SearchHit, SearchRequest};

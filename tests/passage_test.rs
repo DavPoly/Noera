@@ -9,9 +9,11 @@ use std::sync::{Arc, Mutex};
 
 use noera::common::database::MIGRATOR;
 use noera::common::errors::{EmbeddingError, Error};
-use noera::graph::node_constants::{MAX_HEADING_PATH_CHARS, MAX_PASSAGE_CHARS, MAX_PASSAGES};
 use noera::graph::node_model::{NewNode, Node};
 use noera::graph::node_service::NodeService;
+use noera::graph::passages::passage_constants::{
+    MAX_HEADING_PATH_CHARS, MAX_PASSAGE_CHARS, MAX_PASSAGES,
+};
 use noera::graph::versioning::version_model::{NodeEdit, Target};
 use noera::graph::versioning::version_service::VersionService;
 use noera::retrieval::embedding::embedder::Embedder;
