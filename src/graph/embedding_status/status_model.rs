@@ -29,7 +29,7 @@ pub struct NotFullyEmbeddedNote {
 #[derive(Debug, Clone)]
 pub struct NotFullyEmbeddedNotes {
     /// Failed ones first, then the latest change first, at most
-    /// [`MAX_LISTED_NOT_FULLY_EMBEDDED_NOTES`](super::status_constants::MAX_LISTED_NOT_FULLY_EMBEDDED_NOTES).
+    /// `MAX_LISTED_NOT_FULLY_EMBEDDED_NOTES`.
     pub notes: Vec<NotFullyEmbeddedNote>,
     /// How many there are, including those left out.
     pub total: i64,
