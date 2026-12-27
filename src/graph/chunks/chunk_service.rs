@@ -130,7 +130,11 @@ async fn embed_chunk(
 }
 
 /// The title and text that are embedded for a chunk.
-fn embedded_document(title: &str, heading_path: &[String], content: &str) -> (String, String) {
+pub(crate) fn embedded_document(
+    title: &str,
+    heading_path: &[String],
+    content: &str,
+) -> (String, String) {
     // Indentation can exceed the chunk limit, so it is not embedded.
     let text: String = content.trim_start().to_owned();
     (embedded_title(title, heading_path), text)
