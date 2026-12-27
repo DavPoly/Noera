@@ -5,12 +5,12 @@ pub const UPDATE_NODE_DESCRIPTION: &str = "Change the title, the body or both of
 Read the node with `get_node` first. Input: `id`, `expected_revision` (the revision you read) and \
 at least one of `title` (1 to 200 characters, not blank) and `body` (0 to 20000 characters, at \
 most 100 chunks); a value you give replaces the old one whole, and one you leave out stays. \
-Returns `id`, `type`, `title` and the new `revision`. The old version is kept and can be read with \
-`get_history` or brought back with `revert_node`. The new text is embedded in the background; \
-until then `search` does not find the node. Fails without saving anything when the node is at \
-another revision (read it again), is deleted (use `restore_node` first) or does not exist, a \
-limit is broken, the text has too many tokens for the model or the database is unreachable. \
-Example: \
+Returns `id`, `type`, `title` and the new `revision`, and `embedding_status`. The old version is \
+kept and can be read with `get_history` or brought back with `revert_node`. The new text is \
+embedded in the background; until then `search` does not find the node. Fails without saving \
+anything when the node is at another revision (read it again), is deleted (use `restore_node` \
+first) or does not exist, a limit is broken, the text has too many tokens for the model or the \
+database is unreachable. Example: \
 {\"id\": \"3f2b8c1e-5d4a-4b7e-9c1f-0a2b3c4d5e6f\", \"expected_revision\": 1, \"body\": \"The \
 boiler was serviced in April.\"}";
 
@@ -18,28 +18,28 @@ boiler was serviced in April.\"}";
 pub const DELETE_NODE_DESCRIPTION: &str = "Delete a node, only when the user asks for it. \
 Nothing is erased: the node leaves search and can be brought back with `restore_node`. \
 Input: `id` and `expected_revision` (the revision you read). Returns `id`, `type`, `title` \
-and the new `revision`. Fails without changing anything when the node is at another revision \
-(read it again with `get_node`), is already deleted or does not exist, or the database is \
-unreachable. \
+and the new `revision`, and `embedding_status`. Fails without changing anything when the node is \
+at another revision (read it again with `get_node`), is already deleted or does not exist, or the \
+database is unreachable. \
 Example: {\"id\": \"3f2b8c1e-5d4a-4b7e-9c1f-0a2b3c4d5e6f\", \"expected_revision\": 2}";
 
 /// Description of `restore_node`.
 pub const RESTORE_NODE_DESCRIPTION: &str = "Bring back a deleted node, so search finds it \
 again. Find deleted nodes with `list_nodes` and `deleted` set to true. Input: `id` and \
 `expected_revision` (its current revision). Returns `id`, `type`, `title` and the new \
-`revision`. Fails without changing anything when the node is at another revision, is not \
-deleted or does not exist, or the database is unreachable. \
+`revision`, and `embedding_status`. Fails without changing anything when the node is at another \
+revision, is not deleted or does not exist, or the database is unreachable. \
 Example: {\"id\": \"3f2b8c1e-5d4a-4b7e-9c1f-0a2b3c4d5e6f\", \"expected_revision\": 3}";
 
 /// Description of `revert_node`.
 pub const REVERT_NODE_DESCRIPTION: &str = "Bring back the title and body a node had at an earlier \
 revision, saved as a new revision; no version is lost. Look up the revision with `get_history`. \
 Input: `id`, `revision` (the earlier one to bring back) and `expected_revision` (the current one). \
-Returns `id`, `type`, `title` and the new `revision`. The text is embedded in the background; \
-until then `search` does not find the node. Fails without saving anything when the node is at \
-another revision than expected, is deleted (use `restore_node` first) or does not exist, has \
-no such earlier revision, or the database is unreachable. Example: {\"id\": \
-\"3f2b8c1e-5d4a-4b7e-9c1f-0a2b3c4d5e6f\", \"revision\": 1, \"expected_revision\": 3}";
+Returns `id`, `type`, `title` and the new `revision`, and `embedding_status`. The text is \
+embedded in the background; until then `search` does not find the node. Fails without saving \
+anything when the node is at another revision than expected, is deleted (use `restore_node` \
+first) or does not exist, has no such earlier revision, or the database is unreachable. Example: \
+{\"id\": \"3f2b8c1e-5d4a-4b7e-9c1f-0a2b3c4d5e6f\", \"revision\": 1, \"expected_revision\": 3}";
 
 /// Description of `get_history`.
 pub const GET_HISTORY_DESCRIPTION: &str = "See the earlier versions of a node, deleted or \

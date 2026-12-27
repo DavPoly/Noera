@@ -21,21 +21,24 @@ use crate::mcp::tool_server::{ToolServer, parse_id, report};
 
 // The tools spell out their return type: the output schema is read from it.
 
-/// Logs the outcome of a change by id and turns it into the tool's answer.
-fn changed(
-    tool: &'static str,
-    result: Result<Node, Error>,
-) -> Result<Json<SavedNodeOutput>, String> {
-    let node: Node = result.map_err(|error: Error| -> String { report(tool, &error) })?;
-    tracing::info!(node_id = %node.id, revision = node.revision, tool, "node changed");
-    Ok(Json(node.into()))
-}
-
 fn target(tool: &'static str, id: &str, expected_revision: i32) -> Result<Target, String> {
     Ok(Target {
         id: parse_id(tool, id)?,
         expected_revision,
     })
+}
+
+impl ToolServer {
+    /// Logs the outcome of a change by id and turns it into the tool's answer.
+    async fn changed(
+        &self,
+        tool: &'static str,
+        result: Result<Node, Error>,
+    ) -> Result<Json<SavedNodeOutput>, String> {
+        let node: Node = result.map_err(|error: Error| -> String { report(tool, &error) })?;
+        tracing::info!(node_id = %node.id, revision = node.revision, tool, "node changed");
+        Ok(Json(self.saved_output(tool, node).await))
+    }
 }
 
 #[tool_router(router = version_router, vis = "pub(in crate::mcp)")]
@@ -56,7 +59,7 @@ impl ToolServer {
             .versions
             .update(target, edit, || -> bool { cancellation.is_cancelled() })
             .await;
-        let saved: Json<SavedNodeOutput> = changed("update_node", result)?;
+        let saved: Json<SavedNodeOutput> = self.changed("update_node", result).await?;
         self.embedding_worker.wake();
         Ok(saved)
     }
@@ -75,7 +78,7 @@ impl ToolServer {
             .versions
             .delete(target, || -> bool { cancellation.is_cancelled() })
             .await;
-        changed("delete_node", result)
+        self.changed("delete_node", result).await
     }
 
     #[tool(
@@ -92,7 +95,7 @@ impl ToolServer {
             .versions
             .restore(target, || -> bool { cancellation.is_cancelled() })
             .await;
-        changed("restore_node", result)
+        self.changed("restore_node", result).await
     }
 
     #[tool(
@@ -111,7 +114,7 @@ impl ToolServer {
                 cancellation.is_cancelled()
             })
             .await;
-        let saved: Json<SavedNodeOutput> = changed("revert_node", result)?;
+        let saved: Json<SavedNodeOutput> = self.changed("revert_node", result).await?;
         self.embedding_worker.wake();
         Ok(saved)
     }

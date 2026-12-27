@@ -19,6 +19,7 @@ use super::tool_model::{
 use crate::common::errors::{EmbeddingError, Error, ValidationError};
 use crate::graph::edges::edge_service::EdgeService;
 use crate::graph::embedding_jobs::embedding_worker::EmbeddingWorker;
+use crate::graph::embedding_status::status_model::{EmbeddingState, NotFullyEmbeddedNotes};
 use crate::graph::node_model::{NewNode, Node};
 use crate::graph::node_service::NodeService;
 use crate::graph::node_types::type_service::TypeService;
@@ -78,7 +79,7 @@ impl ToolServer {
             .map_err(|error: Error| -> String { report("create_node", &error) })?;
         self.embedding_worker.wake();
         tracing::info!(node_id = %saved.id, "node saved");
-        Ok(Json(saved.into()))
+        Ok(Json(self.saved_output("create_node", saved).await))
     }
 
     #[tool(
@@ -95,7 +96,12 @@ impl ToolServer {
             .get(id)
             .await
             .map_err(|error: Error| -> String { report("get_node", &error) })?;
-        Ok(Json(node.into()))
+        let state: EmbeddingState = self
+            .nodes
+            .embedding_state(id)
+            .await
+            .map_err(|error: Error| -> String { report("get_node", &error) })?;
+        Ok(Json(NodeOutput::new(node, state)))
     }
 
     #[tool(
@@ -108,6 +114,12 @@ impl ToolServer {
     ) -> Result<Json<SearchOutput>, String> {
         let request: SearchRequest = SearchRequest::new(input.query, input.limit)
             .map_err(|error: ValidationError| -> String { report("search", &error.into()) })?;
+        // Read first, so that a note embedded meanwhile is not left out of both lists.
+        let not_fully_embedded: NotFullyEmbeddedNotes = self
+            .nodes
+            .not_fully_embedded_notes()
+            .await
+            .map_err(|error: Error| -> String { report("search", &error) })?;
         let hits: Vec<SearchHit> = self
             .search
             .search(request)
@@ -116,7 +128,22 @@ impl ToolServer {
         tracing::info!(results = hits.len(), "search finished");
         Ok(Json(SearchOutput {
             results: hits.into_iter().map(Into::into).collect(),
+            not_fully_embedded: not_fully_embedded.into(),
         }))
+    }
+}
+
+impl ToolServer {
+    /// The answer about a node that was just saved. The change stands even when its status
+    /// cannot be read, so that is not answered with an error, which would invite a retry.
+    pub(super) async fn saved_output(&self, tool: &'static str, node: Node) -> SavedNodeOutput {
+        let state: EmbeddingState = self.nodes.embedding_state(node.id).await.unwrap_or_else(
+            |error: Error| -> EmbeddingState {
+                report(tool, &error);
+                EmbeddingState::Pending
+            },
+        );
+        SavedNodeOutput::new(node, state)
     }
 }
 
