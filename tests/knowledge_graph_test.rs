@@ -15,6 +15,7 @@ use noera::graph::node_types::type_service::TypeService;
 use noera::retrieval::embedding::embedder::Embedder;
 use noera::retrieval::search::search_model::{SearchHit, SearchRequest};
 use noera::retrieval::search::search_service::SearchService;
+use pgvector::Vector;
 use sqlx::pool::PoolConnectionMetadata;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgConnection, PgPool};
@@ -254,4 +255,33 @@ async fn database_error_description_leaves_out_stored_text(pool: PgPool) {
 
     assert!(error.to_string().contains("private-content"));
     assert_eq!(describe_database_error(&error), "SQLSTATE 22P02");
+}
+
+#[sqlx::test(migrations = false)]
+async fn search_finds_a_note_saved_before_passages(pool: PgPool) {
+    noera::common::database::MIGRATOR
+        .run_to(3, &pool)
+        .await
+        .unwrap();
+    let vector: Vector = Vector::from(
+        WordEmbedder
+            .embed_document("Boiler", "The boiler was serviced")
+            .unwrap(),
+    );
+    sqlx::query(
+        "WITH saved AS (INSERT INTO nodes (node_type, title, body) \
+         VALUES ('note', 'Boiler', 'The boiler was serviced') RETURNING id) \
+         INSERT INTO chunks (node_id, ordinal, content, embedding, model) \
+         SELECT id, 0, 'The boiler was serviced', $1, $2 FROM saved",
+    )
+    .bind(vector)
+    .bind(WordEmbedder.model_name())
+    .execute(&pool)
+    .await
+    .unwrap();
+    noera::common::database::MIGRATOR.run(&pool).await.unwrap();
+
+    let hits: Vec<SearchHit> = search(&pool, "boiler serviced", 1).await;
+
+    assert_eq!(hits[0].title, "Boiler");
 }

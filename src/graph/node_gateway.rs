@@ -36,6 +36,8 @@ pub struct NewChunk<'a> {
     pub ordinal: i32,
     /// Text of the passage.
     pub content: &'a str,
+    /// Titles of the headings the passage is under, outermost first.
+    pub heading_path: &'a [String],
     /// Vector of the passage.
     pub embedding: Vector,
     /// Model that produced the vector.
@@ -52,12 +54,13 @@ pub async fn insert_chunk(
     chunk: NewChunk<'_>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO chunks (node_id, ordinal, content, embedding, model) \
-         VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO chunks (node_id, ordinal, content, heading_path, embedding, model) \
+         VALUES ($1, $2, $3, $4, $5, $6)",
     )
     .bind(chunk.node_id)
     .bind(chunk.ordinal)
     .bind(chunk.content)
+    .bind(chunk.heading_path)
     .bind(chunk.embedding)
     .bind(chunk.model)
     .execute(connection)

@@ -2,32 +2,16 @@
 
 use std::sync::Arc;
 
-use pgvector::Vector;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
-use super::node_gateway::{self, NewChunk};
+use super::node_gateway;
 use super::node_model::{ListRequest, NewNode, Node, NodeList, NodeSummary};
 use super::node_types::type_gateway;
 use super::node_types::type_model::NodeType;
-use crate::common::errors::{EmbeddingError, Error};
-use crate::retrieval::embedding::embedder::{Embedder, run_blocking};
-
-/// Vector of a whole node, which is its one passage.
-pub(super) async fn embed_document(
-    embedder: &Arc<dyn Embedder>,
-    title: String,
-    body: String,
-) -> Result<Vector, Error> {
-    let embedding: Vec<f32> = run_blocking(
-        embedder,
-        move |model: &dyn Embedder| -> Result<Vec<f32>, EmbeddingError> {
-            model.embed_document(&title, &body)
-        },
-    )
-    .await?;
-    Ok(Vector::from(embedding))
-}
+use super::passages::passage_service::{self, EmbeddedPassage};
+use crate::common::errors::Error;
+use crate::retrieval::embedding::embedder::Embedder;
 
 /// Operations on nodes.
 #[derive(Clone)]
@@ -43,10 +27,10 @@ impl NodeService {
         Self { pool, embedder }
     }
 
-    /// Embeds a node, then saves the node and its passage in one transaction.
+    /// Splits and embeds a node, then saves the node and its passages in one transaction.
     ///
-    /// Nothing is saved when the embedding fails, or when `is_cancelled` says after the
-    /// writes that the caller gave up. The whole body is one passage.
+    /// Nothing is saved when an embedding fails, or when `is_cancelled` says between two
+    /// passages or after the writes that the caller gave up.
     ///
     /// # Errors
     ///
@@ -55,22 +39,21 @@ impl NodeService {
     pub async fn create(
         &self,
         node: NewNode,
-        is_cancelled: impl Fn() -> bool + Send,
+        mut is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<Node, Error> {
         self.check_type(node.node_type()).await?;
-        let (title, body): (String, String) = (node.title().to_owned(), node.body().to_owned());
-        let embedding: Vector = embed_document(&self.embedder, title, body).await?;
+        let passages: Vec<EmbeddedPassage> = passage_service::embed_passages(
+            &self.embedder,
+            node.title(),
+            node.body(),
+            &mut is_cancelled,
+        )
+        .await?;
 
         let mut transaction: Transaction<Postgres> = self.pool.begin().await?;
         let saved: Node = node_gateway::insert_node(&mut transaction, &node).await?;
-        let chunk: NewChunk = NewChunk {
-            node_id: saved.id,
-            ordinal: 0,
-            content: node.body(),
-            embedding,
-            model: self.embedder.model_name(),
-        };
-        node_gateway::insert_chunk(&mut transaction, chunk).await?;
+        let model: &str = self.embedder.model_name();
+        passage_service::replace_passages(&mut transaction, saved.id, passages, model).await?;
         if is_cancelled() {
             // Dropping the transaction rolls it back.
             return Err(Error::Cancelled);

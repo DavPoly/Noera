@@ -19,6 +19,7 @@ use noera::retrieval::embedding::embedder::Embedder;
 use sqlx::{PgPool, Postgres, Transaction};
 use support::WordEmbedder;
 use tokio::task::JoinHandle;
+use uuid::Uuid;
 
 struct FailingEmbedder;
 
@@ -174,9 +175,16 @@ async fn snapshot_does_not_see_a_later_change(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn notes_saved_before_the_upgrade_can_be_changed(pool: PgPool) {
     MIGRATOR.run_to(1, &pool).await.unwrap();
-    let node: Node = save(&pool).await;
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO nodes (node_type, title, body) VALUES ('note', 'Cake', 'Lemon') \
+         RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
 
     MIGRATOR.run(&pool).await.unwrap();
+    let node: Node = node_gateway::find_node(&pool, id).await.unwrap().unwrap();
 
     let service: VersionService = VersionService::new(pool, Arc::new(WordEmbedder));
     service
