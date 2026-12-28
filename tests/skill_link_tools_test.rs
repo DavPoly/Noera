@@ -177,5 +177,6 @@ async fn only_a_live_skill_is_linked_to_a_live_node(pool: PgPool) {
         let message: String = error_text(&call(&client, tool, key.clone()).await);
         assert!(message.contains("`node_id` node is deleted"), "{message}");
     }
+    // A link can still be removed once its node is deleted.
     output(call(&client, "unlink_skill", key).await);
 }

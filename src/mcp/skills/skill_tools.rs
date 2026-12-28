@@ -13,32 +13,45 @@ use crate::common::errors::{Error, ValidationError};
 use crate::graph::skills::skill_model::{LinkDetails, LinkKey, SkillRelation};
 use crate::mcp::mcp_tool_server::{McpToolServer, parse_end, report};
 
-/// The checked key of a call. The ids are rewritten in their standard form.
+/// Reports an input of this tool that broke a rule.
+fn invalid(tool: &'static str) -> impl Fn(ValidationError) -> String {
+    move |error: ValidationError| -> String { report(tool, &error.into()) }
+}
+
+/// The checked key of a call, and its two ids in their standard form.
 fn parse_key(
     tool: &'static str,
-    skill_id: &mut String,
-    node_id: &mut String,
+    skill_id: &str,
+    node_id: &str,
     relation: SkillRelation,
-) -> Result<LinkKey, String> {
+) -> Result<(LinkKey, String, String), String> {
     let skill: Uuid = parse_end(tool, "skill_id", skill_id)?;
     let node: Uuid = parse_end(tool, "node_id", node_id)?;
-    (*skill_id, *node_id) = (skill.to_string(), node.to_string());
-    LinkKey::new(skill, node, relation)
-        .map_err(|error: ValidationError| -> String { report(tool, &error.into()) })
+    let key: LinkKey = LinkKey::new(skill, node, relation).map_err(invalid(tool))?;
+    Ok((key, skill.to_string(), node.to_string()))
 }
 
 /// The checked key and details of a call, and how it is answered: with the ids in their
 /// standard form and the proof as saved.
 fn parse_link(
     tool: &'static str,
-    mut link: SkillLink,
+    link: SkillLink,
 ) -> Result<(LinkKey, LinkDetails, SkillLink), String> {
-    let key: LinkKey = parse_key(tool, &mut link.skill_id, &mut link.node_id, link.relation)?;
+    let (key, skill_id, node_id): (LinkKey, String, String) =
+        parse_key(tool, &link.skill_id, &link.node_id, link.relation)?;
     let details: LinkDetails =
-        LinkDetails::new(link.start.clone(), link.end.clone(), link.proof.as_deref())
-            .map_err(|error: ValidationError| -> String { report(tool, &error.into()) })?;
-    (link.start, link.end, link.proof) = details.clone().into_parts();
-    Ok((key, details, link))
+        LinkDetails::new(link.start, link.end, link.proof.as_deref()).map_err(invalid(tool))?;
+    let (start, end, proof): (Option<String>, Option<String>, Option<String>) =
+        details.clone().into_parts();
+    let answer: SkillLink = SkillLink {
+        skill_id,
+        node_id,
+        relation: link.relation,
+        start,
+        end,
+        proof,
+    };
+    Ok((key, details, answer))
 }
 
 #[tool_router(router = skill_router, vis = "pub(in crate::mcp)")]
@@ -90,15 +103,20 @@ impl McpToolServer {
     )]
     async fn unlink_skill(
         &self,
-        Parameters(mut link): Parameters<SkillLinkKey>,
+        Parameters(input): Parameters<SkillLinkKey>,
         cancellation: CancellationToken,
     ) -> Result<Json<SkillLinkKey>, String> {
-        let key: LinkKey = parse_key(
+        let (key, skill_id, node_id): (LinkKey, String, String) = parse_key(
             "unlink_skill",
-            &mut link.skill_id,
-            &mut link.node_id,
-            link.relation,
+            &input.skill_id,
+            &input.node_id,
+            input.relation,
         )?;
+        let link: SkillLinkKey = SkillLinkKey {
+            skill_id,
+            node_id,
+            relation: input.relation,
+        };
         self.skill_service
             .unlink(key, || -> bool { cancellation.is_cancelled() })
             .await
