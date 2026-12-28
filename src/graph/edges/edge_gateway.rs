@@ -1,28 +1,9 @@
 //! SQL for connections and their relation names.
 
 use sqlx::{PgConnection, PgPool};
-use uuid::Uuid;
 
 use super::edge_constants::MAX_NEIGHBORS;
 use super::edge_model::{ConnectionKey, Neighbor, NeighborRequest, Note, RestoredEdge};
-
-/// A locked node: its id, whether it is deleted and its type.
-pub type LockedEnd = (Uuid, bool, String);
-
-/// Locks both ends against changes until the transaction ends, in id order so that two
-/// calls cannot block each other. Returns each node found.
-pub async fn lock_ends(
-    connection: &mut PgConnection,
-    ids: [Uuid; 2],
-) -> Result<Vec<LockedEnd>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT id, deleted_at IS NOT NULL, node_type FROM nodes WHERE id = ANY($1) \
-         ORDER BY id FOR UPDATE",
-    )
-    .bind(ids.as_slice())
-    .fetch_all(connection)
-    .await
-}
 
 /// Adds a relation name unless it exists.
 pub async fn insert_relation(connection: &mut PgConnection, name: &str) -> Result<(), sqlx::Error> {

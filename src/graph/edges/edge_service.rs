@@ -3,9 +3,11 @@
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
-use super::edge_gateway::{self, LockedEnd};
+use super::edge_gateway;
 use super::edge_model::{ConnectionKey, Neighbor, NeighborRequest, Neighborhood, Note};
 use crate::common::errors::Error;
+use crate::graph::node_ends::end_gateway::{self, LockedEnd};
+use crate::graph::node_ends::end_service::{check_ends, finish};
 use crate::graph::node_gateway;
 use crate::graph::node_model::Node;
 
@@ -43,7 +45,7 @@ impl EdgeService {
     ) -> Result<Option<String>, Error> {
         let mut transaction: Transaction<Postgres> = self.pool.begin().await?;
         let ids: [Uuid; 2] = [key.source_id, key.target_id];
-        let found: Vec<LockedEnd> = edge_gateway::lock_ends(&mut transaction, ids).await?;
+        let found: Vec<LockedEnd> = end_gateway::lock_ends(&mut transaction, ids).await?;
         check_ends([("from", key.source_id), ("to", key.target_id)], &found)?;
         edge_gateway::insert_relation(&mut transaction, &key.relation).await?;
         if note.is_none()
@@ -73,7 +75,7 @@ impl EdgeService {
         // Without this, a concurrent `connect` could add a connection without the note
         // instead of restoring this one.
         let ids: [Uuid; 2] = [key.source_id, key.target_id];
-        edge_gateway::lock_ends(&mut transaction, ids).await?;
+        end_gateway::lock_ends(&mut transaction, ids).await?;
         if !edge_gateway::delete_edge(&mut transaction, &key).await? {
             return Err(Error::NotConnected);
         }
@@ -108,34 +110,4 @@ impl EdgeService {
     pub async fn relations(&self) -> Result<Vec<String>, Error> {
         Ok(edge_gateway::list_relations(&self.pool).await?)
     }
-}
-
-/// Refuses a change unless both ends, each named by its input, were found and are not
-/// deleted.
-pub(in crate::graph) fn check_ends(
-    ends: [(&'static str, Uuid); 2],
-    found: &[LockedEnd],
-) -> Result<(), Error> {
-    for (end, id) in ends {
-        match found
-            .iter()
-            .find(|(node, ..): &&LockedEnd| -> bool { *node == id })
-        {
-            None => return Err(Error::MissingEnd { end }),
-            Some((_, true, _)) => return Err(Error::DeletedEnd { end }),
-            Some((_, false, _)) => {}
-        }
-    }
-    Ok(())
-}
-
-/// Commits, unless the caller gave up: dropping the transaction rolls it back.
-pub(in crate::graph) async fn finish(
-    transaction: Transaction<'_, Postgres>,
-    is_cancelled: impl Fn() -> bool + Send,
-) -> Result<(), Error> {
-    if is_cancelled() {
-        return Err(Error::Cancelled);
-    }
-    Ok(transaction.commit().await?)
 }

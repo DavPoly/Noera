@@ -2,4 +2,4 @@
 
 pub mod edge_constants;
 pub mod edge_model;
-pub(super) mod edge_tools;
+mod edge_tools;

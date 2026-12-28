@@ -9,8 +9,7 @@ use super::skill_constants::LINK_SKILL_DESCRIPTION;
 use super::skill_model::SkillLink;
 use crate::common::errors::{Error, ValidationError};
 use crate::graph::skills::skill_model::{LinkDetails, LinkKey};
-use crate::mcp::edges::edge_tools::parse_end;
-use crate::mcp::mcp_tool_server::{McpToolServer, report};
+use crate::mcp::mcp_tool_server::{McpToolServer, parse_end, report};
 
 #[tool_router(router = skill_router, vis = "pub(in crate::mcp)")]
 impl McpToolServer {

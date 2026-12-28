@@ -7,8 +7,8 @@ use super::skill_constants::SKILL_TYPE;
 use super::skill_gateway;
 use super::skill_model::{LinkDetails, LinkKey};
 use crate::common::errors::Error;
-use crate::graph::edges::edge_gateway::{self, LockedEnd};
-use crate::graph::edges::edge_service::{check_ends, finish};
+use crate::graph::node_ends::end_gateway::{self, LockedEnd};
+use crate::graph::node_ends::end_service::{check_ends, finish};
 
 /// Operations on skill links. Nothing is saved when a change fails or is cancelled.
 #[derive(Clone)]
@@ -38,11 +38,11 @@ impl SkillService {
     ) -> Result<(), Error> {
         let mut transaction: Transaction<Postgres> = self.pool.begin().await?;
         let ids: [Uuid; 2] = [key.skill_id, key.node_id];
-        let found: Vec<LockedEnd> = edge_gateway::lock_ends(&mut transaction, ids).await?;
+        let found: Vec<LockedEnd> = end_gateway::lock_ends(&mut transaction, ids).await?;
         let ends: [(&str, Uuid); 2] = [("skill_id", key.skill_id), ("node_id", key.node_id)];
         check_ends(ends, &found)?;
-        if found.iter().any(|(id, _, node_type): &LockedEnd| -> bool {
-            *id == key.skill_id && node_type != SKILL_TYPE
+        if found.iter().any(|node: &LockedEnd| -> bool {
+            node.id == key.skill_id && node.node_type != SKILL_TYPE
         }) {
             return Err(Error::NotASkill);
         }
