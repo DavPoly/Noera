@@ -1,4 +1,4 @@
-//! Linking and unlinking skills, and changing the links.
+//! Linking, unlinking and restoring skills, and changing the links.
 
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
@@ -86,6 +86,30 @@ impl SkillService {
         skill_gateway::insert_link(&mut transaction, key, details).await?;
         commit_unless_cancelled(transaction, is_cancelled).await?;
         Ok(replaced)
+    }
+
+    /// Brings back the latest removed link between a live skill and a live node, and
+    /// returns its details.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MissingEnd`], [`Error::DeletedEnd`], [`Error::NotASkill`],
+    /// [`Error::AlreadyLinked`], [`Error::NoRemovedLink`], [`Error::Cancelled`] or
+    /// [`Error::Database`].
+    pub async fn restore(
+        &self,
+        key: LinkKey,
+        is_cancelled: impl Fn() -> bool + Send,
+    ) -> Result<LinkDetails, Error> {
+        let mut transaction: Transaction<Postgres> = self.begin_change(key).await?;
+        if skill_gateway::is_linked(&mut transaction, key).await? {
+            return Err(Error::AlreadyLinked);
+        }
+        let restored: LinkDetails = skill_gateway::restore_link(&mut transaction, key)
+            .await?
+            .ok_or(Error::NoRemovedLink)?;
+        commit_unless_cancelled(transaction, is_cancelled).await?;
+        Ok(restored)
     }
 
     /// Starts a transaction with both ends locked, live and of the right types.

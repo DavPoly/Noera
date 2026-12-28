@@ -1,4 +1,4 @@
-//! The tools that link and unlink skills, and change the links.
+//! The tools that link, unlink and restore skills, and change the links.
 
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::{tool, tool_router};
@@ -6,9 +6,10 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::skill_constants::{
-    LINK_SKILL_DESCRIPTION, UNLINK_SKILL_DESCRIPTION, UPDATE_SKILL_LINK_DESCRIPTION,
+    LINK_SKILL_DESCRIPTION, RESTORE_SKILL_LINK_DESCRIPTION, UNLINK_SKILL_DESCRIPTION,
+    UPDATE_SKILL_LINK_DESCRIPTION,
 };
-use super::skill_model::{SkillLink, SkillLinkKey, UpdatedSkillLink};
+use super::skill_model::{RestoredSkillLink, SkillLink, SkillLinkKey, UpdatedSkillLink};
 use crate::common::errors::{Error, ValidationError};
 use crate::graph::skills::skill_model::{LinkDetails, LinkKey, SkillRelation};
 use crate::mcp::mcp_tool_server::{McpToolServer, parse_end, report};
@@ -29,6 +30,21 @@ fn parse_key(
     let node: Uuid = parse_end(tool, "node_id", node_id)?;
     let key: LinkKey = LinkKey::new(skill, node, relation).map_err(invalid(tool))?;
     Ok((key, skill.to_string(), node.to_string()))
+}
+
+/// The checked key of a call that names only the link, and how it is answered.
+fn parse_link_key(
+    tool: &'static str,
+    input: &SkillLinkKey,
+) -> Result<(LinkKey, SkillLinkKey), String> {
+    let (key, skill_id, node_id): (LinkKey, String, String) =
+        parse_key(tool, &input.skill_id, &input.node_id, input.relation)?;
+    let answer: SkillLinkKey = SkillLinkKey {
+        skill_id,
+        node_id,
+        relation: input.relation,
+    };
+    Ok((key, answer))
 }
 
 /// The checked key and details of a call, and how it is answered: with the ids in their
@@ -101,22 +117,31 @@ impl McpToolServer {
         Parameters(input): Parameters<SkillLinkKey>,
         cancellation: CancellationToken,
     ) -> Result<Json<SkillLinkKey>, String> {
-        let (key, skill_id, node_id): (LinkKey, String, String) = parse_key(
-            "unlink_skill",
-            &input.skill_id,
-            &input.node_id,
-            input.relation,
-        )?;
-        let link: SkillLinkKey = SkillLinkKey {
-            skill_id,
-            node_id,
-            relation: input.relation,
-        };
+        let (key, link): (LinkKey, SkillLinkKey) = parse_link_key("unlink_skill", &input)?;
         self.skill_service
             .unlink(key, || -> bool { cancellation.is_cancelled() })
             .await
             .map_err(|error: Error| -> String { report("unlink_skill", &error) })?;
         tracing::info!(skill_id = %link.skill_id, node_id = %link.node_id, "skill unlinked");
         Ok(Json(link))
+    }
+
+    #[tool(
+        description = RESTORE_SKILL_LINK_DESCRIPTION,
+        annotations(read_only_hint = false, destructive_hint = false, open_world_hint = false)
+    )]
+    async fn restore_skill_link(
+        &self,
+        Parameters(input): Parameters<SkillLinkKey>,
+        cancellation: CancellationToken,
+    ) -> Result<Json<RestoredSkillLink>, String> {
+        let (key, link): (LinkKey, SkillLinkKey) = parse_link_key("restore_skill_link", &input)?;
+        let details: LinkDetails = self
+            .skill_service
+            .restore(key, || -> bool { cancellation.is_cancelled() })
+            .await
+            .map_err(|error: Error| -> String { report("restore_skill_link", &error) })?;
+        tracing::info!(skill_id = %link.skill_id, node_id = %link.node_id, "skill link restored");
+        Ok(Json(RestoredSkillLink { link, details }))
     }
 }

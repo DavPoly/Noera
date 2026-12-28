@@ -1,4 +1,4 @@
-//! The tools that link, unlink and change skill links, driven through an MCP client.
+//! The tools that link, unlink, restore and change skill links, driven through an MCP client.
 
 // A failed expectation is how a test fails.
 #![allow(clippy::unwrap_used)]
@@ -102,6 +102,30 @@ async fn linking_after_unlink_saves_only_what_is_given(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn restore_brings_back_the_latest_removed_link(pool: PgPool) {
+    let client: Client = connect(pool).await;
+    let key: Value = skill_and_note(&client).await;
+    let mut latest: Value = key.clone();
+    for proof in ["first", "second"] {
+        latest["proof"] = json!(proof);
+        output(call(&client, "link_skill", latest.clone()).await);
+        output(call(&client, "unlink_skill", key.clone()).await);
+    }
+    let mut never_removed: Value = key.clone();
+    never_removed["relation"] = json!("taught");
+
+    let none: String = error_text(&call(&client, "restore_skill_link", never_removed).await);
+    let restored: Value = output(call(&client, "restore_skill_link", key.clone()).await);
+    let live: String = error_text(&call(&client, "restore_skill_link", key).await);
+
+    latest["start"] = json!(null);
+    latest["end"] = json!(null);
+    assert_eq!(restored, latest);
+    assert!(none.contains("no removed link"), "{none}");
+    assert!(live.contains("already linked"), "{live}");
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn bad_link_is_refused(pool: PgPool) {
     let client: Client = connect(pool).await;
     let key: Value = skill_and_note(&client).await;
@@ -149,7 +173,7 @@ async fn only_a_live_skill_is_linked_to_a_live_node(pool: PgPool) {
     output(call(&client, "link_skill", key.clone()).await);
     let node: Value = json!({ "id": key["node_id"], "expected_revision": 1 });
     output(call(&client, "delete_node", node).await);
-    for tool in ["link_skill", "update_skill_link"] {
+    for tool in ["link_skill", "update_skill_link", "restore_skill_link"] {
         let message: String = error_text(&call(&client, tool, key.clone()).await);
         assert!(message.contains("`node_id` node is deleted"), "{message}");
     }

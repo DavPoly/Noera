@@ -25,7 +25,7 @@ pub struct SkillLink {
     pub proof: Option<String>,
 }
 
-/// Input and output of `unlink_skill`.
+/// Input of `unlink_skill` and `restore_skill_link`, and output of the first.
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SkillLinkKey {
@@ -35,6 +35,17 @@ pub struct SkillLinkKey {
     pub node_id: String,
     /// How it relates.
     pub relation: SkillRelation,
+}
+
+/// Output of `restore_skill_link`.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RestoredSkillLink {
+    /// The link that is back.
+    #[serde(flatten)]
+    pub link: SkillLinkKey,
+    /// The details it has.
+    #[serde(flatten)]
+    pub details: LinkDetails,
 }
 
 /// Output of `update_skill_link`.

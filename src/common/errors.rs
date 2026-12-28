@@ -221,6 +221,12 @@ pub enum Error {
          `relation`; `link_skill` links them"
     )]
     NotLinked,
+    /// There is no removed link to bring back.
+    #[error(
+        "there is no removed link to restore; nothing was changed; check the ids and \
+         `relation`; `link_skill` links them"
+    )]
+    NoRemovedLink,
     /// The database rejected a request or could not be reached.
     #[error(
         "database error ({}); check that Postgres is running and `noera setup` has been run",
