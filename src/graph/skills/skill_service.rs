@@ -4,8 +4,8 @@ use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use super::skill_constants::{MAX_LINKS_OF_ONE_SKILL, MAX_LINKS_PER_SKILL};
-use super::skill_gateway;
-use super::skill_model::{LinkDetails, LinkKey, ListedSkill, SkillList, SkillNote};
+use super::skill_gateway::{self, LinkRow};
+use super::skill_model::{LinkDetails, LinkKey, ListedSkill, SkillList};
 use crate::common::constants::SKILL_TYPE;
 use crate::common::errors::Error;
 use crate::common::transaction::commit_unless_cancelled;
@@ -114,8 +114,8 @@ impl SkillService {
         Ok(restored)
     }
 
-    /// A page of the live skills, or only the one asked for, with their links to live
-    /// nodes, and the count of all that match, as of the same moment.
+    /// A page of the live skills, or only the one asked for whatever the `offset`, with
+    /// their links to live nodes, and the count of all that match, as of the same moment.
     ///
     /// # Errors
     ///
@@ -123,6 +123,7 @@ impl SkillService {
     pub async fn list(&self, only: Option<Uuid>, offset: u32) -> Result<SkillList, Error> {
         let mut snapshot: Transaction<'static, Postgres> =
             node_gateway::begin_snapshot(&self.pool).await?;
+        let offset: u32 = if only.is_some() { 0 } else { offset };
         let mut skills: Vec<ListedSkill> =
             skill_gateway::list_skills(&mut snapshot, only, offset).await?;
         let total: i64 = skill_gateway::count_skills(&mut snapshot, only).await?;
@@ -133,15 +134,15 @@ impl SkillService {
         let cap: u32 = only.map_or(MAX_LINKS_PER_SKILL, |_: Uuid| -> u32 {
             MAX_LINKS_OF_ONE_SKILL
         });
-        let links: Vec<SkillNote> = skill_gateway::list_links(&mut snapshot, &ids, cap).await?;
+        let rows: Vec<LinkRow> = skill_gateway::list_links(&mut snapshot, &ids, cap).await?;
         snapshot.commit().await?;
-        for link in links {
+        for row in rows {
             if let Some(skill) = skills
                 .iter_mut()
-                .find(|skill: &&mut ListedSkill| -> bool { skill.id == link.skill_id })
+                .find(|skill: &&mut ListedSkill| -> bool { skill.id == row.skill_id })
             {
-                skill.total_links = link.total_links;
-                skill.links.push(link);
+                skill.total_links = row.total_links;
+                skill.links.push(row.link);
             }
         }
         Ok(SkillList { skills, total })

@@ -12,7 +12,7 @@ use crate::graph::skills::skill_model::{LinkDetails, SkillRelation};
 pub struct ListSkillsInput {
     /// Only this skill, a UUID.
     pub skill_id: Option<String>,
-    /// How many skills to skip.
+    /// How many skills to skip; ignored with `skill_id`.
     #[serde(default)]
     pub offset: u32,
 }

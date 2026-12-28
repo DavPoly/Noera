@@ -51,7 +51,11 @@ async fn skills_are_listed_by_name_with_their_live_links(pool: PgPool) {
     for (arguments, skills, total) in [
         (json!({ "offset": 1 }), json!([second]), 2),
         (json!({ "offset": 2 }), json!([]), 2),
-        (json!({ "skill_id": cooking }), json!([first]), 1),
+        (
+            json!({ "skill_id": cooking, "offset": 1 }),
+            json!([first]),
+            1,
+        ),
         (json!({ "skill_id": gone }), json!([]), 0),
         (json!({ "skill_id": job }), json!([]), 0),
     ] {
@@ -62,25 +66,36 @@ async fn skills_are_listed_by_name_with_their_live_links(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn links_are_capped_unless_one_skill_is_asked_for(pool: PgPool) {
+async fn latest_links_are_kept_up_to_the_cap(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
     let rust: Value = skill(&client, "Rust", json!({ "kind": "tool" })).await;
+    // Each job is linked a second after the one numbered before it.
     sqlx::query(
         "WITH jobs AS (INSERT INTO nodes (node_type, title, body) \
-         SELECT 'note', 'Job', '' FROM generate_series(1, 21) RETURNING id) \
-         INSERT INTO skill_links (skill_id, node_id, relation) \
-         SELECT $1::uuid, id, 'used' FROM jobs",
+         SELECT 'note', number::text, '' FROM generate_series(1, 6) AS number \
+         RETURNING id, title) \
+         INSERT INTO skill_links (skill_id, node_id, relation, created_at) \
+         SELECT $1::uuid, id, 'used', now() + title::int * interval '1 second' FROM jobs",
     )
     .bind(rust.as_str().unwrap())
     .execute(&pool)
     .await
     .unwrap();
 
-    for (arguments, shown) in [(json!({}), 20), (json!({ "skill_id": rust }), 21)] {
+    for (arguments, shown) in [
+        (json!({}), ["6", "5", "4", "3", "2"].as_slice()),
+        (json!({ "skill_id": rust }), &["6", "5", "4", "3", "2", "1"]),
+    ] {
         let listed: Value = list(&client, arguments).await;
 
         let skill: &Value = &listed["skills"][0];
-        assert_eq!(skill["links"].as_array().unwrap().len(), shown);
-        assert_eq!(skill["total_links"], 21);
+        let titles: Vec<&str> = skill["links"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|link: &Value| -> &str { link["title"].as_str().unwrap() })
+            .collect();
+        assert_eq!(titles, shown);
+        assert_eq!(skill["total_links"], 6);
     }
 }

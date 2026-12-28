@@ -102,9 +102,7 @@ impl LinkDetails {
 
 /// A link as listed under its skill.
 #[derive(Debug, Serialize, JsonSchema, sqlx::FromRow)]
-pub struct SkillNote {
-    #[serde(skip)]
-    pub(super) skill_id: String,
+pub struct ListedLink {
     /// The node the skill relates to.
     pub node_id: String,
     /// Kind of that node.
@@ -118,9 +116,6 @@ pub struct SkillNote {
     #[serde(flatten)]
     #[sqlx(flatten)]
     pub details: LinkDetails,
-    /// How many links the skill has, including those left out.
-    #[serde(skip)]
-    pub(super) total_links: i64,
 }
 
 /// A skill and its links.
@@ -133,10 +128,11 @@ pub struct ListedSkill {
     /// What sort of skill it is.
     pub kind: Option<String>,
     /// From 1, a beginner, to 5, an expert.
+    // Any JSON: a `skill` type that the user defined keeps its own schema.
     pub level: Option<Value>,
     /// Links to live nodes, the latest first, up to the cap.
     #[sqlx(skip)]
-    pub links: Vec<SkillNote>,
+    pub links: Vec<ListedLink>,
     /// How many links there are, including those left out.
     #[sqlx(skip)]
     pub total_links: i64,

@@ -24,8 +24,8 @@ linked with this `relation` again. Input as for `unlink_skill`.";
 /// Description of `list_skills`.
 pub const LIST_SKILLS_DESCRIPTION: &str = "List the user's skills by name, each with `kind`, \
 `level` and its `links` to saved nodes, latest first. Returns at most 50 `skills` after skipping \
-`offset`, and the `total`. A skill shows at most 20 links, or 200 when its `skill_id` is given; \
-`total_links` counts all.";
+`offset`, and the `total`. A skill shows at most 5 links. With `skill_id`, `offset` is ignored and \
+that skill shows at most 200; links beyond 200 are not listed. `total_links` counts all.";
 
 #[cfg(test)]
 mod tests {
@@ -46,7 +46,8 @@ mod tests {
         for claim in [
             format!("at most {MAX_LISTED_SKILLS} `skills`"),
             format!("at most {MAX_LINKS_PER_SKILL} links"),
-            format!("or {MAX_LINKS_OF_ONE_SKILL} when"),
+            format!("at most {MAX_LINKS_OF_ONE_SKILL};"),
+            format!("beyond {MAX_LINKS_OF_ONE_SKILL} are not listed"),
         ] {
             assert!(LIST_SKILLS_DESCRIPTION.contains(&claim), "missing: {claim}");
         }

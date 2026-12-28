@@ -4,7 +4,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::skill_constants::MAX_LISTED_SKILLS;
-use super::skill_model::{LinkDetails, LinkKey, ListedSkill, SkillNote};
+use super::skill_model::{LinkDetails, LinkKey, ListedLink, ListedSkill};
 use crate::common::constants::SKILL_TYPE;
 
 /// The `WHERE` clause that the listing and its count share: `$1` is the skill type and
@@ -119,12 +119,24 @@ pub async fn count_skills(
         .await
 }
 
+/// A listed link and the skill it belongs under.
+#[derive(sqlx::FromRow)]
+pub struct LinkRow {
+    /// The skill.
+    pub skill_id: String,
+    /// How many links the skill has, including those left out.
+    pub total_links: i64,
+    /// The link.
+    #[sqlx(flatten)]
+    pub link: ListedLink,
+}
+
 /// The latest live links of these skills to live nodes, at most `cap` for each.
 pub async fn list_links(
     connection: &mut PgConnection,
     skill_ids: &[String],
     cap: u32,
-) -> Result<Vec<SkillNote>, sqlx::Error> {
+) -> Result<Vec<LinkRow>, sqlx::Error> {
     sqlx::query_as(
         "SELECT * FROM ( \
            SELECT skill_id::text AS skill_id, node_id::text AS node_id, node_type, title, \
