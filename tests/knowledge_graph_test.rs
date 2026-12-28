@@ -167,9 +167,9 @@ async fn unknown_type_saves_nothing(pool: PgPool) {
         .create(node, || -> bool { false })
         .await;
 
-    let all: &str = "achievement, certification, education, hobby, link, note, \
-                     personal_history, project, todo, volunteering, work";
-    assert!(matches!(result, Err(Error::UnknownNodeType { known }) if known == all));
+    let known_types: &str = "achievement, certification, education, hobby, link, note, \
+                             personal_history, project, skill, todo, volunteering, work";
+    assert!(matches!(result, Err(Error::UnknownNodeType { known }) if known == known_types));
     assert_eq!(row_count(&pool).await, 0);
 }
 

@@ -35,6 +35,7 @@ async fn types_are_listed_by_name(pool: PgPool) {
             "personal_history",
             "project",
             "recipe",
+            "skill",
             "todo",
             "volunteering",
             "work"
