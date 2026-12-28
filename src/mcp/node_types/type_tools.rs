@@ -3,7 +3,6 @@
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::{tool, tool_router};
 use serde_json::Value;
-use tokio::task::JoinError;
 use tokio_util::sync::CancellationToken;
 
 use super::type_constants::{DEFINE_TYPE_DESCRIPTION, LIST_TYPES_AND_RELATIONS_DESCRIPTION};
@@ -11,7 +10,7 @@ use super::type_model::{
     DefineTypeInput, ListTypesAndRelationsInput, ListTypesAndRelationsOutput, TypeOutput,
 };
 use crate::common::errors::Error;
-use crate::graph::fields::field_constants::UNCHECKED_REASON;
+use crate::graph::fields::field_validation::run_schema_work;
 use crate::graph::node_types::type_model::{NewNodeType, NodeType};
 use crate::mcp::mcp_tool_server::{McpToolServer, report};
 
@@ -37,16 +36,9 @@ impl McpToolServer {
     ) -> Result<Json<TypeOutput>, String> {
         // Compiling a schema takes processor time, so it runs off the async workers.
         let new_type: NewNodeType =
-            tokio::task::spawn_blocking(move || -> Result<NewNodeType, Error> {
-                build_type(input)
-            })
-            .await
-            .unwrap_or_else(|_: JoinError| -> Result<NewNodeType, Error> {
-                Err(Error::InvalidSchema {
-                    reason: UNCHECKED_REASON.to_owned(),
-                })
-            })
-            .map_err(|error: Error| -> String { report("define_type", &error) })?;
+            run_schema_work(move || -> Result<NewNodeType, Error> { build_type(input) })
+                .await
+                .map_err(|error: Error| -> String { report("define_type", &error) })?;
         let defined: NodeType = self
             .type_service
             .define(new_type, || -> bool { cancellation.is_cancelled() })

@@ -82,11 +82,23 @@ pub async fn check_against_blocking(
     schema: Option<Value>,
     fields: Map<String, Value>,
 ) -> Result<(), Error> {
-    tokio::task::spawn_blocking(move || -> Result<(), Error> {
-        check_against(schema.as_ref(), &fields)
-    })
-    .await
-    .unwrap_or_else(|_: JoinError| -> Result<(), Error> { Err(invalid_schema(UNCHECKED_REASON)) })
+    run_schema_work(move || -> Result<(), Error> { check_against(schema.as_ref(), &fields) }).await
+}
+
+/// Runs work that compiles a schema on a thread meant for blocking work.
+///
+/// # Errors
+///
+/// Returns what `work` returns, or [`Error::InvalidSchema`] when the thread panics or the
+/// runtime cancels it.
+pub async fn run_schema_work<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, Error> + Send + 'static,
+) -> Result<T, Error> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .unwrap_or_else(|_: JoinError| -> Result<T, Error> {
+            Err(invalid_schema(UNCHECKED_REASON))
+        })
 }
 
 /// The validator of a schema, with patterns limited in engine and size.
