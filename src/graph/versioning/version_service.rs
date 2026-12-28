@@ -85,19 +85,9 @@ impl VersionService {
             body: current.body,
             fields: current.fields,
         });
-        let chunks: Option<Vec<Chunk>> = if has_new_text {
-            Some(
-                chunk_service::prepare_chunks(
-                    &self.embedder,
-                    &content.title,
-                    &content.body,
-                    &mut is_cancelled,
-                )
-                .await?,
-            )
-        } else {
-            None
-        };
+        let chunks: Option<Vec<Chunk>> = self
+            .new_chunks(has_new_text, &content, &mut is_cancelled)
+            .await?;
         let change: Change = Change::Rewrite { content, chunks };
         self.commit(target, change, is_cancelled).await
     }
@@ -130,19 +120,9 @@ impl VersionService {
             body: earlier.body,
             fields: earlier.fields,
         };
-        let chunks: Option<Vec<Chunk>> = if has_new_text {
-            Some(
-                chunk_service::prepare_chunks(
-                    &self.embedder,
-                    &content.title,
-                    &content.body,
-                    &mut is_cancelled,
-                )
-                .await?,
-            )
-        } else {
-            None
-        };
+        let chunks: Option<Vec<Chunk>> = self
+            .new_chunks(has_new_text, &content, &mut is_cancelled)
+            .await?;
         let change: Change = Change::Rewrite { content, chunks };
         self.commit(target, change, is_cancelled).await
     }
@@ -211,6 +191,27 @@ impl VersionService {
             .ok_or(Error::NodeNotFound)?;
         check_state(&node, target.expected_revision, RequiredState::Live)?;
         Ok(node)
+    }
+
+    /// The chunks to replace a node's chunks with, prepared from `content`; `None` keeps
+    /// the current ones, as when the text did not change.
+    async fn new_chunks(
+        &self,
+        has_new_text: bool,
+        content: &Content,
+        is_cancelled: &mut (impl Fn() -> bool + Send),
+    ) -> Result<Option<Vec<Chunk>>, Error> {
+        if !has_new_text {
+            return Ok(None);
+        }
+        let chunks: Vec<Chunk> = chunk_service::prepare_chunks(
+            &self.embedder,
+            &content.title,
+            &content.body,
+            is_cancelled,
+        )
+        .await?;
+        Ok(Some(chunks))
     }
 
     /// Applies a change in one transaction. The state is checked under a row lock, so a
