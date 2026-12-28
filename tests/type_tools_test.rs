@@ -18,6 +18,14 @@ fn schema_entry<'tools>(tools: &'tools [Tool], name: &str, key: &str) -> Option<
         .and_then(|tool: &Tool| -> Option<&Value> { tool.input_schema.get(key) })
 }
 
+/// The type called `name` in the answer of `list_types_and_relations`.
+fn listed_type<'answer>(answer: &'answer Value, name: &str) -> Option<&'answer Value> {
+    answer["types"]
+        .as_array()?
+        .iter()
+        .find(|listed: &&Value| -> bool { listed["name"] == name })
+}
+
 /// Defines the `recipe` type and returns what the tool answered.
 async fn define_recipe(client: &Client) -> Value {
     let recipe: Value = json!({ "name": "recipe", "description": " Dishes " });
@@ -69,15 +77,7 @@ async fn new_type_is_listed_with_the_types(pool: PgPool) {
 
     let types: Value = output(call(&client, "list_types_and_relations", json!({})).await);
 
-    let recipe_type: Option<&Value> =
-        types["types"]
-            .as_array()
-            .and_then(|listed_types: &Vec<Value>| -> Option<&Value> {
-                listed_types
-                    .iter()
-                    .find(|listed_type: &&Value| -> bool { listed_type["name"] == "recipe" })
-            });
-    assert_eq!(recipe_type, Some(&defined));
+    assert_eq!(listed_type(&types, "recipe"), Some(&defined));
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
@@ -95,6 +95,37 @@ async fn refused_definitions_are_reported_as_tool_errors(pool: PgPool) {
 
         assert!(message.contains(expected), "{message}");
     }
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn type_with_fields_is_returned_and_listed_with_its_schema(pool: PgPool) {
+    let client: Client = connect(pool).await;
+    let schema: Value = json!({
+        "type": "object",
+        "properties": { "done": { "type": "boolean" } },
+        "required": ["done"]
+    });
+    let todo: Value = json!({ "name": "todo", "description": "Tasks", "fields": schema });
+
+    let defined: Value = output(call(&client, "define_type", todo).await);
+
+    let types: Value = output(call(&client, "list_types_and_relations", json!({})).await);
+    assert_eq!(defined["fields"], schema);
+    assert_eq!(listed_type(&types, "todo"), Some(&defined));
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn type_with_an_unusable_schema_is_refused_and_not_saved(pool: PgPool) {
+    let client: Client = connect(pool).await;
+    let todo: Value = json!({
+        "name": "todo", "description": "Tasks", "fields": { "type": "string" }
+    });
+
+    let message: String = error_text(&call(&client, "define_type", todo).await);
+
+    let types: Value = output(call(&client, "list_types_and_relations", json!({})).await);
+    assert!(message.contains("not a usable JSON Schema"), "{message}");
+    assert_eq!(listed_type(&types, "todo"), None);
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
