@@ -1,15 +1,17 @@
-//! Linking, unlinking and restoring skills, and changing the links.
+//! Listing skills, and linking, unlinking, restoring and changing their links.
 
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
+use super::skill_constants::{MAX_LINKS_OF_ONE_SKILL, MAX_LINKS_PER_SKILL};
 use super::skill_gateway;
-use super::skill_model::{LinkDetails, LinkKey};
+use super::skill_model::{LinkDetails, LinkKey, ListedSkill, SkillList, SkillNote};
 use crate::common::constants::SKILL_TYPE;
 use crate::common::errors::Error;
 use crate::common::transaction::commit_unless_cancelled;
 use crate::graph::node_ends::node_end_gateway::{self, LockedEnd};
 use crate::graph::node_ends::node_end_service::check_ends;
+use crate::graph::node_gateway;
 
 /// Operations on skill links. Nothing is saved when a change fails or is cancelled.
 #[derive(Clone)]
@@ -110,6 +112,39 @@ impl SkillService {
             .ok_or(Error::NoRemovedLink)?;
         commit_unless_cancelled(transaction, is_cancelled).await?;
         Ok(restored)
+    }
+
+    /// A page of the live skills, or only the one asked for, with their links to live
+    /// nodes, and the count of all that match, as of the same moment.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Database`].
+    pub async fn list(&self, only: Option<Uuid>, offset: u32) -> Result<SkillList, Error> {
+        let mut snapshot: Transaction<'static, Postgres> =
+            node_gateway::begin_snapshot(&self.pool).await?;
+        let mut skills: Vec<ListedSkill> =
+            skill_gateway::list_skills(&mut snapshot, only, offset).await?;
+        let total: i64 = skill_gateway::count_skills(&mut snapshot, only).await?;
+        let ids: Vec<String> = skills
+            .iter()
+            .map(|skill: &ListedSkill| -> String { skill.id.clone() })
+            .collect();
+        let cap: u32 = only.map_or(MAX_LINKS_PER_SKILL, |_: Uuid| -> u32 {
+            MAX_LINKS_OF_ONE_SKILL
+        });
+        let links: Vec<SkillNote> = skill_gateway::list_links(&mut snapshot, &ids, cap).await?;
+        snapshot.commit().await?;
+        for link in links {
+            if let Some(skill) = skills
+                .iter_mut()
+                .find(|skill: &&mut ListedSkill| -> bool { skill.id == link.skill_id })
+            {
+                skill.total_links = link.total_links;
+                skill.links.push(link);
+            }
+        }
+        Ok(SkillList { skills, total })
     }
 
     /// Starts a transaction with both ends locked, live and of the right types.

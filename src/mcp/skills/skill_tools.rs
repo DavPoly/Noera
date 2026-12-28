@@ -1,4 +1,4 @@
-//! The tools that link, unlink and restore skills, and change the links.
+//! The tools that list skills, and link, unlink, restore and change their links.
 
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::{tool, tool_router};
@@ -6,13 +6,15 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::skill_constants::{
-    LINK_SKILL_DESCRIPTION, RESTORE_SKILL_LINK_DESCRIPTION, UNLINK_SKILL_DESCRIPTION,
-    UPDATE_SKILL_LINK_DESCRIPTION,
+    LINK_SKILL_DESCRIPTION, LIST_SKILLS_DESCRIPTION, RESTORE_SKILL_LINK_DESCRIPTION,
+    UNLINK_SKILL_DESCRIPTION, UPDATE_SKILL_LINK_DESCRIPTION,
 };
-use super::skill_model::{RestoredSkillLink, SkillLink, SkillLinkKey, UpdatedSkillLink};
+use super::skill_model::{
+    ListSkillsInput, RestoredSkillLink, SkillLink, SkillLinkKey, UpdatedSkillLink,
+};
 use crate::common::errors::{Error, ValidationError};
-use crate::graph::skills::skill_model::{LinkDetails, LinkKey, SkillRelation};
-use crate::mcp::mcp_tool_server::{McpToolServer, parse_end, report};
+use crate::graph::skills::skill_model::{LinkDetails, LinkKey, SkillList, SkillRelation};
+use crate::mcp::mcp_tool_server::{McpToolServer, parse_end, parse_id, report};
 
 /// Reports an input of this tool that broke a rule.
 fn invalid(tool: &'static str) -> impl Fn(ValidationError) -> String {
@@ -69,6 +71,26 @@ fn parse_link(
 
 #[tool_router(router = skill_router, vis = "pub(in crate::mcp)")]
 impl McpToolServer {
+    #[tool(
+        description = LIST_SKILLS_DESCRIPTION,
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_skills(
+        &self,
+        Parameters(input): Parameters<ListSkillsInput>,
+    ) -> Result<Json<SkillList>, String> {
+        let only: Option<Uuid> = input
+            .skill_id
+            .map(|id: String| -> Result<Uuid, String> { parse_id("list_skills", &id) })
+            .transpose()?;
+        let list: SkillList = self
+            .skill_service
+            .list(only, input.offset)
+            .await
+            .map_err(|error: Error| -> String { report("list_skills", &error) })?;
+        Ok(Json(list))
+    }
+
     #[tool(
         description = LINK_SKILL_DESCRIPTION,
         annotations(read_only_hint = false, destructive_hint = false, open_world_hint = false)

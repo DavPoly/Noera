@@ -6,6 +6,17 @@ use serde::{Deserialize, Serialize};
 use crate::graph::skills::skill_constants::MAX_PROOF_CHARS;
 use crate::graph::skills::skill_model::{LinkDetails, SkillRelation};
 
+/// Input of `list_skills`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ListSkillsInput {
+    /// Only this skill, a UUID.
+    pub skill_id: Option<String>,
+    /// How many skills to skip.
+    #[serde(default)]
+    pub offset: u32,
+}
+
 /// Input of `link_skill` and `update_skill_link`, and output of the first.
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

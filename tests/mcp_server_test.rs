@@ -84,6 +84,7 @@ async fn every_tool_publishes_a_description_and_schemas(pool: PgPool) {
             "get_node",
             "link_skill",
             "list_nodes",
+            "list_skills",
             "list_todos",
             "list_types_and_relations",
             "neighbors",

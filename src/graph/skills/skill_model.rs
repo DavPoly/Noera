@@ -2,6 +2,7 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use uuid::Uuid;
 
 use super::skill_constants::MAX_PROOF_CHARS;
@@ -103,4 +104,55 @@ impl LinkDetails {
     pub fn proof(&self) -> Option<&str> {
         self.proof.as_deref()
     }
+}
+
+/// A link as listed under its skill.
+#[derive(Debug, Serialize, JsonSchema, sqlx::FromRow)]
+pub struct SkillNote {
+    #[serde(skip)]
+    pub(super) skill_id: String,
+    /// The node the skill relates to.
+    pub node_id: String,
+    /// Kind of that node.
+    #[serde(rename = "type")]
+    pub node_type: String,
+    /// Name of that node.
+    pub title: String,
+    /// How the skill relates to it.
+    pub relation: SkillRelation,
+    /// When it held and what shows it.
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub details: LinkDetails,
+    /// How many links the skill has, including those left out.
+    #[serde(skip)]
+    pub(super) total_links: i64,
+}
+
+/// A skill and its links.
+#[derive(Debug, Serialize, JsonSchema, sqlx::FromRow)]
+pub struct ListedSkill {
+    /// Identifier of the node.
+    pub id: String,
+    /// Name of the skill.
+    pub name: String,
+    /// What sort of skill it is.
+    pub kind: Option<String>,
+    /// From 1, a beginner, to 5, an expert.
+    pub level: Option<Value>,
+    /// Links to live nodes, the latest first, up to the cap.
+    #[sqlx(skip)]
+    pub links: Vec<SkillNote>,
+    /// How many links there are, including those left out.
+    #[sqlx(skip)]
+    pub total_links: i64,
+}
+
+/// One page of skills.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct SkillList {
+    /// The skills, by name.
+    pub skills: Vec<ListedSkill>,
+    /// How many skills match, including those on other pages.
+    pub total: i64,
 }
