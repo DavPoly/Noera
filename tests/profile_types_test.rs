@@ -17,7 +17,9 @@ struct Profile {
     name: &'static str,
     /// Fields that use all the type takes.
     fields: Value,
+    /// The field a node of the type cannot be saved without, if there is one.
     required: Option<&'static str>,
+    /// A date field, given an impossible date to see it refused.
     date_field: &'static str,
 }
 
@@ -89,9 +91,14 @@ fn find_type<'types>(types: &'types [NodeType], name: &str) -> &'types NodeType 
         .unwrap()
 }
 
+/// The node that saves these fields under this type.
+fn node_of(node_type: &str, fields: &Value) -> Value {
+    json!({ "type": node_type, "title": "A", "body": "", "fields": fields })
+}
+
 /// Asks to save a node of this type with these fields, and expects a refusal that says so.
 async fn assert_refused(client: &Client, node_type: &str, fields: Value, expected: &str) {
-    let node: Value = json!({ "type": node_type, "title": "A", "body": "", "fields": fields });
+    let node: Value = node_of(node_type, &fields);
 
     let message: String = error_text(&call(client, "create_node", node).await);
 
@@ -106,7 +113,7 @@ async fn profile_type_accepts_all_its_fields(pool: PgPool) {
     for Profile { name, fields, .. } in profiles() {
         let seeded: &NodeType = find_type(&types, name);
         check_schema(seeded.field_schema.as_ref().unwrap()).unwrap();
-        let node: Value = json!({ "type": name, "title": "A", "body": "", "fields": fields });
+        let node: Value = node_of(name, &fields);
 
         output(call(&client, "create_node", node).await);
     }
