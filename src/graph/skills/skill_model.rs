@@ -98,12 +98,6 @@ impl LinkDetails {
             .transpose()?;
         Ok(Self { start, end, proof })
     }
-
-    /// The proof as it is saved.
-    #[must_use]
-    pub fn proof(&self) -> Option<&str> {
-        self.proof.as_deref()
-    }
 }
 
 /// A link as listed under its skill.

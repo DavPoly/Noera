@@ -155,6 +155,14 @@ async fn bad_link_is_refused(pool: PgPool) {
 
         assert!(message.contains(expected), "{message}");
     }
+    for tool in ["unlink_skill", "restore_skill_link"] {
+        let mut arguments: Value = key.clone();
+        arguments["proof"] = json!("a");
+
+        let message: String = error_text(&call(&client, tool, arguments).await);
+
+        assert!(message.contains("unknown field `proof`"), "{message}");
+    }
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]

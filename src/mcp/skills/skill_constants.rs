@@ -18,8 +18,8 @@ the user asks. The removed link stays in the history: \
 
 /// Description of `restore_skill_link`.
 pub const RESTORE_SKILL_LINK_DESCRIPTION: &str = "Bring back the latest link removed by \
-`unlink_skill`, with its dates and proof. Use it only when the user asks. Input as for \
-`unlink_skill`.";
+`unlink_skill`, with its dates and proof. Use it only when the user asks, and before the two are \
+linked with this `relation` again. Input as for `unlink_skill`.";
 
 /// Description of `list_skills`.
 pub const LIST_SKILLS_DESCRIPTION: &str = "List the user's skills by name, each with `kind`, \
