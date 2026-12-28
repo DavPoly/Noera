@@ -26,8 +26,8 @@ pub async fn list_todos(
 ) -> Result<Vec<Todo>, sqlx::Error> {
     // Compared byte by byte, so "2027" comes before "2027-03" and that before "2027-03-01".
     sqlx::query_as(concat!(
-        "SELECT id, title, fields->>'status' AS status, fields->>'due' AS due, revision \
-         FROM nodes ",
+        "SELECT id, title, COALESCE(fields->>'status', $2) AS status, fields->>'due' AS due, \
+         revision FROM nodes ",
         matching_todos!(),
         " ORDER BY (fields->>'due') COLLATE \"C\" NULLS LAST, updated_at DESC, id LIMIT $4",
     ))

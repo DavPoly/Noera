@@ -21,8 +21,8 @@ pub struct TodoOutput {
     pub id: String,
     /// Name of the to-do.
     pub title: String,
-    /// Its status, or null when it has none.
-    pub status: Option<String>,
+    /// Its status; a to-do without one is open.
+    pub status: TodoStatus,
     /// When it is due, or null.
     pub due: Option<String>,
     /// Version number.

@@ -1,11 +1,12 @@
 //! Shapes of to-dos.
 
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 /// Where a to-do stands.
-#[derive(Debug, Clone, Copy, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, JsonSchema, sqlx::Type)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 #[serde(rename_all = "snake_case")]
 #[schemars(inline)]
 pub enum TodoStatus {
@@ -30,15 +31,15 @@ impl TodoStatus {
     }
 }
 
-/// A to-do as listed. A `todo` type that the user defined may lack either field.
+/// A to-do as listed. A `todo` type that the user defined may lack either field in storage.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Todo {
     /// Identifier of the node.
     pub id: Uuid,
     /// Name of the to-do.
     pub title: String,
-    /// The stored status.
-    pub status: Option<String>,
+    /// The stored status, or open when none is stored.
+    pub status: TodoStatus,
     /// The stored due year, month or day.
     pub due: Option<String>,
     /// Version number.

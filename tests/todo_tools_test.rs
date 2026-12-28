@@ -237,7 +237,7 @@ async fn todo_without_fields_is_listed_as_open(pool: PgPool) {
 
     let listed: Value = output(call(&client, "list_todos", json!({})).await);
 
-    assert_eq!(listed["todos"][0]["status"], Value::Null);
+    assert_eq!(listed["todos"][0]["status"], "open");
     assert_eq!(listed["todos"][0]["due"], Value::Null);
     assert!(
         titles(&client, json!({ "status": "done" }))
