@@ -27,17 +27,19 @@ pub async fn insert_link(
     Ok(inserted == 1)
 }
 
-/// Marks the live link deleted, and says whether there was one.
-pub async fn delete_link(connection: &mut PgConnection, key: LinkKey) -> Result<bool, sqlx::Error> {
-    let deleted: u64 = sqlx::query(
+/// Marks the live link deleted and returns its details, if there was one.
+pub async fn delete_link(
+    connection: &mut PgConnection,
+    key: LinkKey,
+) -> Result<Option<LinkDetails>, sqlx::Error> {
+    sqlx::query_as(
         "UPDATE skill_links SET deleted_at = clock_timestamp() \
-         WHERE skill_id = $1 AND node_id = $2 AND relation = $3 AND deleted_at IS NULL",
+         WHERE skill_id = $1 AND node_id = $2 AND relation = $3 AND deleted_at IS NULL \
+         RETURNING start_date, end_date, proof",
     )
     .bind(key.skill_id)
     .bind(key.node_id)
     .bind(key.relation)
-    .execute(connection)
-    .await?
-    .rows_affected();
-    Ok(deleted == 1)
+    .fetch_optional(connection)
+    .await
 }

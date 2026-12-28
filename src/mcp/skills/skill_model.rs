@@ -1,12 +1,12 @@
-//! Input of the skill tools, which is also their output.
+//! Inputs and outputs of the skill tools.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::graph::skills::skill_constants::MAX_PROOF_CHARS;
-use crate::graph::skills::skill_model::SkillRelation;
+use crate::graph::skills::skill_model::{LinkDetails, SkillRelation};
 
-/// Input and output of `link_skill` and `update_skill_link`.
+/// Input of `link_skill` and `update_skill_link`, and output of the first.
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SkillLink {
@@ -23,4 +23,14 @@ pub struct SkillLink {
     /// What shows it. Must not be blank.
     #[schemars(length(min = 1, max = MAX_PROOF_CHARS))]
     pub proof: Option<String>,
+}
+
+/// Output of `update_skill_link`.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct UpdatedSkillLink {
+    /// The link as it is now.
+    #[serde(flatten)]
+    pub link: SkillLink,
+    /// The details it had before.
+    pub replaced: LinkDetails,
 }

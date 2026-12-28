@@ -43,7 +43,8 @@ impl SkillService {
         commit_unless_cancelled(transaction, is_cancelled).await
     }
 
-    /// Replaces the details of a live link. The old row is kept, marked deleted.
+    /// Replaces the details of a live link and returns the old ones. The old row is kept,
+    /// marked deleted.
     ///
     /// # Errors
     ///
@@ -54,13 +55,14 @@ impl SkillService {
         key: LinkKey,
         details: &LinkDetails,
         is_cancelled: impl Fn() -> bool + Send,
-    ) -> Result<(), Error> {
+    ) -> Result<LinkDetails, Error> {
         let mut transaction: Transaction<Postgres> = self.begin_change(key).await?;
-        if !skill_gateway::delete_link(&mut transaction, key).await? {
-            return Err(Error::NotLinked);
-        }
+        let replaced: LinkDetails = skill_gateway::delete_link(&mut transaction, key)
+            .await?
+            .ok_or(Error::NotLinked)?;
         skill_gateway::insert_link(&mut transaction, key, details).await?;
-        commit_unless_cancelled(transaction, is_cancelled).await
+        commit_unless_cancelled(transaction, is_cancelled).await?;
+        Ok(replaced)
     }
 
     /// Starts a transaction with both ends locked, live and of the right types.

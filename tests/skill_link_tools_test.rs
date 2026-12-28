@@ -61,7 +61,9 @@ async fn update_replaces_the_details_and_keeps_the_old_row(pool: PgPool) {
 
     let updated: Value = output(call(&client, "update_skill_link", arguments.clone()).await);
 
-    assert_eq!(updated, arguments);
+    let mut expected: Value = arguments;
+    expected["replaced"] = json!({ "start": "2027", "end": null, "proof": "old" });
+    assert_eq!(updated, expected);
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT start_date, end_date, proof, deleted_at IS NULL FROM skill_links \
          ORDER BY created_at",
@@ -118,8 +120,11 @@ async fn only_a_live_skill_is_linked_to_a_live_node(pool: PgPool) {
     assert!(message.contains("not a skill"), "{message}");
     let message: String = error_text(&call(&client, "update_skill_link", key.clone()).await);
     assert!(message.contains("not linked"), "{message}");
+    output(call(&client, "link_skill", key.clone()).await);
     let node: Value = json!({ "id": key["node_id"], "expected_revision": 1 });
     output(call(&client, "delete_node", node).await);
-    let message: String = error_text(&call(&client, "link_skill", key).await);
-    assert!(message.contains("`node_id` node is deleted"), "{message}");
+    for tool in ["link_skill", "update_skill_link"] {
+        let message: String = error_text(&call(&client, tool, key.clone()).await);
+        assert!(message.contains("`node_id` node is deleted"), "{message}");
+    }
 }

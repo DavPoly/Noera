@@ -58,10 +58,15 @@ impl LinkKey {
 }
 
 /// When a link held and what shows it, checked.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, JsonSchema, sqlx::FromRow)]
 pub struct LinkDetails {
+    /// When it began.
+    #[sqlx(rename = "start_date")]
     pub(super) start: Option<String>,
+    /// When it ended.
+    #[sqlx(rename = "end_date")]
     pub(super) end: Option<String>,
+    /// What shows it.
     pub(super) proof: Option<String>,
 }
 

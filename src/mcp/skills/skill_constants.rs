@@ -9,7 +9,7 @@ changing anything when they are already linked with this `relation`.";
 /// Description of `update_skill_link`.
 pub const UPDATE_SKILL_LINK_DESCRIPTION: &str = "Change the dates or proof of a link made by \
 `link_skill`. Input as for `link_skill`; `start`, `end` and `proof` replace all three, clearing \
-those left out.";
+those left out. Returns the old three as `replaced`.";
 
 #[cfg(test)]
 mod tests {

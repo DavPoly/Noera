@@ -6,7 +6,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::skill_constants::{LINK_SKILL_DESCRIPTION, UPDATE_SKILL_LINK_DESCRIPTION};
-use super::skill_model::SkillLink;
+use super::skill_model::{SkillLink, UpdatedSkillLink};
 use crate::common::errors::{Error, ValidationError};
 use crate::graph::skills::skill_model::{LinkDetails, LinkKey};
 use crate::mcp::mcp_tool_server::{McpToolServer, parse_end, report};
@@ -58,14 +58,15 @@ impl McpToolServer {
         &self,
         Parameters(input): Parameters<SkillLink>,
         cancellation: CancellationToken,
-    ) -> Result<Json<SkillLink>, String> {
+    ) -> Result<Json<UpdatedSkillLink>, String> {
         let (key, details, link): (LinkKey, LinkDetails, SkillLink) =
             parse_link("update_skill_link", input)?;
-        self.skill_service
+        let replaced: LinkDetails = self
+            .skill_service
             .update(key, &details, || -> bool { cancellation.is_cancelled() })
             .await
             .map_err(|error: Error| -> String { report("update_skill_link", &error) })?;
         tracing::info!(skill_id = %link.skill_id, node_id = %link.node_id, "skill link updated");
-        Ok(Json(link))
+        Ok(Json(UpdatedSkillLink { link, replaced }))
     }
 }

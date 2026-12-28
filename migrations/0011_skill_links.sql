@@ -7,8 +7,7 @@ CREATE TABLE skill_links (
     start_date text,
     end_date   text,
     proof      text CHECK (char_length(proof) <= 500),
-    created_at timestamptz NOT NULL DEFAULT now(),
-    updated_at timestamptz NOT NULL DEFAULT now(),
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     deleted_at timestamptz,
     CHECK (skill_id <> node_id)
 );
