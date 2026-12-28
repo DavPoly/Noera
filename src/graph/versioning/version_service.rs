@@ -102,7 +102,9 @@ impl VersionService {
         self.commit(target, change, is_cancelled).await
     }
 
-    /// Saves the title, body and fields of an earlier revision as a new one.
+    /// Saves the title, body and fields of an earlier revision as a new one. When its
+    /// title and body are the current ones, the chunks are kept and those that failed
+    /// to embed are tried again.
     ///
     /// # Errors
     ///
@@ -114,29 +116,34 @@ impl VersionService {
         revision: i32,
         mut is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<Node, Error> {
-        self.live_node(target).await?;
+        let current: Node = self.live_node(target).await?;
         if revision >= target.expected_revision {
             return Err(Error::RevisionNotFound);
         }
         let earlier: Version = version_gateway::find_version(&self.pool, target.id, revision)
             .await?
             .ok_or(Error::RevisionNotFound)?;
+        let has_new_text: bool =
+            earlier.summary.title != current.title || earlier.body != current.body;
         let content: Content = Content {
             title: earlier.summary.title,
             body: earlier.body,
             fields: earlier.fields,
         };
-        let chunks: Vec<Chunk> = chunk_service::prepare_chunks(
-            &self.embedder,
-            &content.title,
-            &content.body,
-            &mut is_cancelled,
-        )
-        .await?;
-        let change: Change = Change::Rewrite {
-            content,
-            chunks: Some(chunks),
+        let chunks: Option<Vec<Chunk>> = if has_new_text {
+            Some(
+                chunk_service::prepare_chunks(
+                    &self.embedder,
+                    &content.title,
+                    &content.body,
+                    &mut is_cancelled,
+                )
+                .await?,
+            )
+        } else {
+            None
         };
+        let change: Change = Change::Rewrite { content, chunks };
         self.commit(target, change, is_cancelled).await
     }
 

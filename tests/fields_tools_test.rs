@@ -226,3 +226,30 @@ async fn fields_follow_their_version_through_delete_restore_and_revert(pool: PgP
     let history: Value = output(call(&client, "get_history", earlier).await);
     assert_eq!(history["version"]["fields"], json!({ "done": true }));
 }
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn revert_of_fields_alone_keeps_the_chunks_and_retries_embedding(pool: PgPool) {
+    let client: Client = connect_with_tasks(pool.clone()).await;
+    let id: Value = create_task(&client).await;
+    let edit: Value = json!({ "id": id, "expected_revision": 1, "fields": { "done": true } });
+    output(call(&client, "update_node", edit).await);
+    let embedder: Arc<SwitchEmbedder> = Arc::default();
+    embedder.0.store(true, Ordering::SeqCst);
+    embed_with(&pool, embedder).await;
+    let before: Vec<sqlx::types::Uuid> = sqlx::query_scalar("SELECT id FROM chunks")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    let back: Value = json!({ "id": id, "expected_revision": 2, "revision": 1 });
+
+    let reverted: Value = output(call(&client, "revert_node", back).await);
+
+    assert_eq!(reverted["embedding_status"]["state"], "pending");
+    let surviving_chunks_sql: &str = "SELECT count(*) FROM chunks WHERE id = ANY($1)";
+    let kept: i64 = count(
+        &pool,
+        sqlx::query_scalar(surviving_chunks_sql).bind(&before),
+    )
+    .await;
+    assert_eq!(usize::try_from(kept).unwrap(), before.len());
+}
