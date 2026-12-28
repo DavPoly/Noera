@@ -14,9 +14,8 @@ use noera::common::errors::EmbeddingError;
 use noera::graph::chunks::chunk_constants::MIN_CHUNK_CHARS;
 use noera::graph::embedding_jobs::embedding_worker::EmbeddingWorker;
 use noera::retrieval::embedding::embedder::Embedder;
+use noera::retrieval::embedding::embedding_constants::EMBEDDING_DIMENSIONS;
 use sqlx::PgPool;
-
-const DIMENSIONS: usize = 768;
 
 /// Counts words into hashed slots, so texts sharing words are close.
 pub struct WordEmbedder;
@@ -101,7 +100,7 @@ pub async fn leave_unembedded(pool: &PgPool, pattern: &str) {
 }
 
 fn word_vector(text: &str) -> Vec<f32> {
-    let mut vector: Vec<f32> = vec![0.0_f32; DIMENSIONS];
+    let mut vector: Vec<f32> = vec![0.0_f32; EMBEDDING_DIMENSIONS];
     let lowercase: String = text.to_lowercase();
     for word in lowercase
         .split(|c: char| -> bool { !c.is_alphanumeric() })
@@ -110,7 +109,7 @@ fn word_vector(text: &str) -> Vec<f32> {
         let slot: usize = word
             .bytes()
             .fold(0_usize, |hash: usize, byte: u8| -> usize {
-                (hash * 31 + usize::from(byte)) % DIMENSIONS
+                (hash * 31 + usize::from(byte)) % EMBEDDING_DIMENSIONS
             });
         vector[slot] += 1.0;
     }
