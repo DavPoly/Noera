@@ -1,9 +1,13 @@
 //! Checks of field values and of the schemas that describe them.
 
-use jsonschema::{ValidationError as SchemaViolation, Validator};
+use jsonschema::{PatternOptions, Regex, ValidationError as SchemaViolation, Validator};
 use serde_json::{Map, Value};
 
-use super::field_constants::{FIELDS_FIELD, MAX_FIELDS_CHARS, REFERENCE_KEYWORDS};
+use super::field_constants::{
+    FIELDS_FIELD, MAX_FIELDS_CHARS, MAX_PATTERN_BYTES, MAX_SCHEMA_DEPTH, NO_FIELDS_REASON,
+    NOT_AN_OBJECT_REASON, OBJECT_TYPE, REFERENCE_KEYWORDS, REFERENCE_REASON, TOO_DEEP_REASON,
+    TYPE_KEYWORD,
+};
 use crate::common::errors::{Error, ValidationError};
 use crate::common::validation::check_text;
 
@@ -22,17 +26,20 @@ pub fn check_fields(fields: &Map<String, Value>) -> Result<(), ValidationError> 
 /// # Errors
 ///
 /// Returns [`Error::Validation`] when it breaks the limits of [`check_fields`], and
-/// [`Error::InvalidSchema`] when it is not a JSON Schema of `"type": "object"`, or holds a
-/// reference.
+/// [`Error::InvalidSchema`] when it is not a JSON Schema of `"type": "object"`, is nested
+/// deeper than [`MAX_SCHEMA_DEPTH`] levels, holds a reference, or has a `pattern` that uses
+/// lookaround or backreferences or compiles to more than [`MAX_PATTERN_BYTES`]. References
+/// are found by name anywhere, so a property named `$ref` is refused too.
 pub fn check_schema(schema: &Value) -> Result<(), Error> {
     check_json(schema)?;
-    if schema.get("type").and_then(Value::as_str) != Some("object") {
-        return Err(invalid_schema("the top-level `type` must be \"object\""));
+    if schema.get(TYPE_KEYWORD).and_then(Value::as_str) != Some(OBJECT_TYPE) {
+        return Err(invalid_schema(NOT_AN_OBJECT_REASON));
+    }
+    if is_deeper_than(schema, MAX_SCHEMA_DEPTH) {
+        return Err(invalid_schema(TOO_DEEP_REASON));
     }
     if has_reference(schema) {
-        return Err(invalid_schema(
-            "references such as `$ref` are not supported",
-        ));
+        return Err(invalid_schema(REFERENCE_REASON));
     }
     compile(schema).map(drop)
 }
@@ -50,7 +57,7 @@ pub fn check_against(schema: Option<&Value>, fields: &Map<String, Value>) -> Res
             Ok(())
         } else {
             Err(Error::InvalidFields {
-                reason: "this type takes no fields".to_owned(),
+                reason: NO_FIELDS_REASON.to_owned(),
             })
         };
     };
@@ -64,7 +71,13 @@ pub fn check_against(schema: Option<&Value>, fields: &Map<String, Value>) -> Res
 }
 
 fn compile(schema: &Value) -> Result<Validator, Error> {
-    jsonschema::validator_for(schema)
+    // The linear-time engine: a backtracking one can be made to run for very long.
+    let patterns: PatternOptions<Regex> = PatternOptions::regex()
+        .size_limit(MAX_PATTERN_BYTES)
+        .dfa_size_limit(MAX_PATTERN_BYTES);
+    jsonschema::options()
+        .with_pattern_options(patterns)
+        .build(schema)
         .map_err(|violation: SchemaViolation| -> Error { invalid_schema(&describe(&violation)) })
 }
 
@@ -107,6 +120,20 @@ fn has_nul(json: &Value) -> bool {
             }),
         _ => false,
     }
+}
+
+fn is_deeper_than(json: &Value, levels: usize) -> bool {
+    let children: Vec<&Value> = match json {
+        Value::Array(items) => items.iter().collect(),
+        Value::Object(entries) => entries.values().collect(),
+        _ => return false,
+    };
+    let Some(below): Option<usize> = levels.checked_sub(1) else {
+        return true;
+    };
+    children
+        .into_iter()
+        .any(|child: &Value| -> bool { is_deeper_than(child, below) })
 }
 
 fn has_reference(schema: &Value) -> bool {
@@ -187,19 +214,105 @@ mod tests {
         assert!(check_schema(&task_schema()).is_ok());
     }
 
-    #[test]
-    fn unusable_schemas_are_refused() {
-        for schema in [
-            json!({}),
-            json!({ "type": "string" }),
-            json!({ "type": "object", "required": "done" }),
-            json!({ "type": "object", "properties": { "a": { "$ref": "#" } } }),
-            json!({ "type": "object", "$schema": "https://example.com/schema" }),
-            json!({ "type": "object", "title": "a\0" }),
-            json!({ "type": "object", "title": "a".repeat(MAX_FIELDS_CHARS) }),
-        ] {
-            assert!(check_schema(&schema).is_err(), "{schema}");
+    /// Why a schema was refused as unusable, or nothing when it was not.
+    fn schema_reason(schema: &Value) -> String {
+        match check_schema(schema) {
+            Err(Error::InvalidSchema { reason }) => reason,
+            _ => String::new(),
         }
+    }
+
+    /// A schema whose objects are nested to this many levels, itself included.
+    fn schema_of_depth(levels: usize) -> Value {
+        let inner: Value = (2..levels).fold(json!({}), |inner: Value, _: usize| -> Value {
+            json!({ "not": inner })
+        });
+        json!({ "type": "object", "not": inner })
+    }
+
+    #[test]
+    fn schema_without_a_top_level_object_type_is_refused() {
+        for schema in [json!({}), json!({ "type": "string" })] {
+            assert_eq!(schema_reason(&schema), NOT_AN_OBJECT_REASON, "{schema}");
+        }
+    }
+
+    #[test]
+    fn schema_with_a_reference_or_a_property_named_like_one_is_refused() {
+        for keyword in REFERENCE_KEYWORDS {
+            for schema in [
+                json!({ "type": "object", "properties": { "a": { keyword: "#" } } }),
+                json!({ "type": "object", "properties": { keyword: { "type": "string" } } }),
+            ] {
+                assert_eq!(schema_reason(&schema), REFERENCE_REASON, "{schema}");
+            }
+        }
+    }
+
+    #[test]
+    fn schema_is_limited_in_depth() {
+        assert!(check_schema(&schema_of_depth(MAX_SCHEMA_DEPTH)).is_ok());
+        assert_eq!(
+            schema_reason(&schema_of_depth(MAX_SCHEMA_DEPTH + 1)),
+            TOO_DEEP_REASON
+        );
+        assert!(TOO_DEEP_REASON.contains(&format!("{MAX_SCHEMA_DEPTH} levels")));
+    }
+
+    #[test]
+    fn invalid_keyword_value_or_unknown_dialect_is_refused() {
+        for (schema, expected) in [
+            (json!({ "type": "object", "required": "done" }), "array"),
+            (
+                json!({ "type": "object", "$schema": "https://example.com/schema" }),
+                "example.com",
+            ),
+        ] {
+            let reason: String = schema_reason(&schema);
+
+            assert!(reason.contains(expected), "{schema}: {reason}");
+        }
+    }
+
+    #[test]
+    fn pattern_needing_backtracking_or_too_large_is_refused() {
+        for pattern in ["a(?=b)", "(?<!a)b", "(a)\\1", "\\p{L}{150}"] {
+            let schema: Value = json!({
+                "type": "object",
+                "properties": { "a": { "type": "string", "pattern": pattern } }
+            });
+
+            let reason: String = schema_reason(&schema);
+
+            assert!(reason.contains("regex"), "{pattern}: {reason}");
+        }
+    }
+
+    #[test]
+    fn many_large_patterns_are_refused() {
+        let properties: Map<String, Value> = (0..100)
+            .map(|index: usize| -> (String, Value) {
+                let pattern: String = format!("\\p{{L}}{{150}}{index}");
+                (index.to_string(), json!({ "pattern": pattern }))
+            })
+            .collect();
+        let schema: Value = json!({ "type": "object", "properties": properties });
+
+        let reason: String = schema_reason(&schema);
+
+        assert!(reason.contains("regex"), "{reason}");
+    }
+
+    #[test]
+    fn schema_text_is_limited_like_fields() {
+        assert!(matches!(
+            check_schema(&json!({ "type": "object", "title": "a\0" })),
+            Err(Error::Validation(ValidationError::NulCharacter { .. }))
+        ));
+        assert!(matches!(
+            check_schema(&json!({ "type": "object", "title": "a".repeat(MAX_FIELDS_CHARS) })),
+            Err(Error::Validation(ValidationError::TooLong { .. }))
+        ));
     }
 
     #[test]
@@ -223,6 +336,9 @@ mod tests {
     #[test]
     fn type_without_a_schema_takes_only_empty_fields() {
         assert!(check_against(None, &Map::new()).is_ok());
-        assert!(check_against(None, &object(json!({ "a": 1 }))).is_err());
+        assert!(matches!(
+            check_against(None, &object(json!({ "a": 1 }))),
+            Err(Error::InvalidFields { reason }) if reason == NO_FIELDS_REASON
+        ));
     }
 }

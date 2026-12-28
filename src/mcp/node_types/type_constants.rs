@@ -6,7 +6,8 @@ saved under it with `create_node`. Use it only when the user wants a new categor
 `list_types_and_relations` first for one that fits. Input: `name` (1 to 50 characters: a-z, 0-9 \
 and underscore, starting with a letter) and `description` (what belongs in it; 1 to 500 \
 characters after trimming, not blank) and optionally `fields` (a JSON Schema of `type` \"object\" \
-for extra node fields, at most 4000 characters, no `$ref`). Returns `name`, `description` and \
+for extra node fields, at most 4000 characters and 32 levels deep; no `$ref`, and no \
+lookaround or backreferences in `pattern`). Returns `name`, `description` and \
 `fields`. A type cannot be \
 changed or removed. Fails without changing anything when the name is already defined, a \
 rule is broken or the database is unreachable. \
@@ -22,7 +23,7 @@ the names for `connect`. Changes nothing. Fails when the database is unreachable
 mod tests {
     use super::*;
     use crate::common::constants::MAX_NAME_CHARS;
-    use crate::graph::fields::field_constants::MAX_FIELDS_CHARS;
+    use crate::graph::fields::field_constants::{MAX_FIELDS_CHARS, MAX_SCHEMA_DEPTH};
     use crate::graph::node_types::type_constants::MAX_TYPE_DESCRIPTION_CHARS;
 
     #[test]
@@ -31,6 +32,7 @@ mod tests {
             format!("1 to {MAX_NAME_CHARS} characters"),
             format!("1 to {MAX_TYPE_DESCRIPTION_CHARS} characters"),
             format!("at most {MAX_FIELDS_CHARS} characters"),
+            format!("{MAX_SCHEMA_DEPTH} levels deep"),
         ] {
             assert!(DEFINE_TYPE_DESCRIPTION.contains(&claim), "missing: {claim}");
         }
