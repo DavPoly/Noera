@@ -22,7 +22,24 @@ async fn types_are_listed_by_name(pool: PgPool) {
         .iter()
         .map(|node_type: &NodeType| -> &str { &node_type.name })
         .collect();
-    assert_eq!(names, ["book", "link", "note", "recipe", "todo"]);
+    assert_eq!(
+        names,
+        [
+            "achievement",
+            "book",
+            "certification",
+            "education",
+            "hobby",
+            "link",
+            "note",
+            "personal_history",
+            "project",
+            "recipe",
+            "todo",
+            "volunteering",
+            "work"
+        ]
+    );
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]

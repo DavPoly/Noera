@@ -7,26 +7,21 @@ use super::field_constants::WEB_URL_SCHEMES;
 
 /// Whether the text is YYYY, YYYY-MM or YYYY-MM-DD and names a time in the calendar.
 pub(super) fn is_partial_date(text: &str) -> bool {
-    let mut parts: std::str::Split<'_, char> = text.split('-');
-    let year: Option<u32> = parts
-        .next()
-        .and_then(|part: &str| -> Option<u32> { digits(part, 4) });
-    let mut two_digits = || -> Option<Option<u32>> {
-        parts
-            .next()
-            .map(|part: &str| -> Option<u32> { digits(part, 2) })
-    };
+    let parts: Vec<&str> = text.split('-').collect();
     // A part that is left out stands for the first month or day.
-    let month: Option<u32> = two_digits().unwrap_or(Some(1));
-    let day: Option<u32> = two_digits().unwrap_or(Some(1));
+    let (year, month, day): (&str, &str, &str) = match parts[..] {
+        [year] => (year, "01", "01"),
+        [year, month] => (year, month, "01"),
+        [year, month, day] => (year, month, day),
+        _ => return false,
+    };
     let (Some(year), Some(month), Some(day)): (Option<u32>, Option<u32>, Option<u32>) =
-        (year, month, day)
+        (digits(year, 4), digits(month, 2), digits(day, 2))
     else {
         return false;
     };
-    parts.next().is_none()
-        && i32::try_from(year)
-            .is_ok_and(|year: i32| -> bool { NaiveDate::from_ymd_opt(year, month, day).is_some() })
+    i32::try_from(year)
+        .is_ok_and(|year: i32| -> bool { NaiveDate::from_ymd_opt(year, month, day).is_some() })
 }
 
 /// The number that exactly `length` ASCII digits spell.
