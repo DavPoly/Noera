@@ -151,6 +151,11 @@ pub(super) fn parse_id(tool: &'static str, id: &str) -> Result<Uuid, String> {
     parse_uuid(tool, id, &Error::NodeNotFound)
 }
 
+/// The id of one of two nodes, named by its input.
+pub(super) fn parse_end(tool: &'static str, end: &'static str, id: &str) -> Result<Uuid, String> {
+    parse_uuid(tool, id, &Error::MissingEnd { end })
+}
+
 /// Reads a UUID, answering text that is not one with `error`.
 pub(super) fn parse_uuid(tool: &'static str, id: &str, error: &Error) -> Result<Uuid, String> {
     Uuid::parse_str(id).map_err(|_: uuid::Error| -> String { report(tool, error) })
