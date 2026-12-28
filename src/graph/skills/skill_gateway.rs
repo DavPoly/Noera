@@ -1,6 +1,7 @@
 //! SQL for skill links.
 
-use sqlx::PgConnection;
+use sqlx::postgres::PgRow;
+use sqlx::{FromRow, PgConnection, Row};
 use uuid::Uuid;
 
 use super::skill_constants::MAX_LISTED_SKILLS;
@@ -122,25 +123,14 @@ pub async fn count_skills(
         .await
 }
 
-/// A listed link and the skill it belongs under.
-#[derive(sqlx::FromRow)]
-pub struct LinkRow {
-    /// The skill.
-    pub skill_id: String,
-    /// How many links the skill has, including those left out.
-    pub total_links: i64,
-    /// The link.
-    #[sqlx(flatten)]
-    pub link: ListedLink,
-}
-
-/// The latest live links of these skills to live nodes, at most `cap` for each.
+/// The latest live links of these skills to live nodes, at most `cap` for each. Each comes
+/// with the id of its skill and how many links that skill has, including those left out.
 pub async fn list_links(
     connection: &mut PgConnection,
     skill_ids: &[String],
     cap: u32,
-) -> Result<Vec<LinkRow>, sqlx::Error> {
-    sqlx::query_as(
+) -> Result<Vec<(String, i64, ListedLink)>, sqlx::Error> {
+    let tuples: Vec<PgRow> = sqlx::query(
         "SELECT * FROM ( \
            SELECT skill_id::text AS skill_id, node_id::text AS node_id, node_type, title, \
              relation, start_date, end_date, proof, \
@@ -154,5 +144,15 @@ pub async fn list_links(
     .bind(skill_ids)
     .bind(i64::from(cap))
     .fetch_all(connection)
-    .await
+    .await?;
+    tuples
+        .iter()
+        .map(
+            |tuple: &PgRow| -> Result<(String, i64, ListedLink), sqlx::Error> {
+                let skill_id: String = tuple.try_get("skill_id")?;
+                let total: i64 = tuple.try_get("total_links")?;
+                Ok((skill_id, total, ListedLink::from_row(tuple)?))
+            },
+        )
+        .collect()
 }
