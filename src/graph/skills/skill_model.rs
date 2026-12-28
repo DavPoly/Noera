@@ -1,8 +1,7 @@
-//! Shapes of skill links and the validation of new ones.
+//! Shapes of skill mappings and the validation of new ones.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use uuid::Uuid;
 
 use super::skill_constants::MAX_PROOF_CHARS;
@@ -23,15 +22,15 @@ pub enum SkillRelation {
     Taught,
 }
 
-/// What tells one link from another.
+/// What tells one mapping from another.
 #[derive(Debug, Clone, Copy)]
-pub struct LinkKey {
+pub struct MappingKey {
     pub(super) skill_id: Uuid,
     pub(super) node_id: Uuid,
     pub(super) relation: SkillRelation,
 }
 
-impl LinkKey {
+impl MappingKey {
     /// Checks that the skill and the node differ.
     ///
     /// # Errors
@@ -58,9 +57,9 @@ impl LinkKey {
     }
 }
 
-/// When a link held and what shows it, checked.
+/// When a mapping held and what shows it, checked.
 #[derive(Debug, Clone, Serialize, JsonSchema, sqlx::FromRow)]
-pub struct LinkDetails {
+pub struct MappingDetails {
     /// When it began.
     #[sqlx(rename = "start_date")]
     pub(super) start: Option<String>,
@@ -71,7 +70,7 @@ pub struct LinkDetails {
     pub(super) proof: Option<String>,
 }
 
-impl LinkDetails {
+impl MappingDetails {
     /// Checks the dates, and trims and checks the proof. The end may precede the start.
     ///
     /// # Errors
@@ -137,9 +136,50 @@ impl SkillKind {
     }
 }
 
-/// A link as listed under its skill.
+/// How good the user is at a skill, lowest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, JsonSchema, sqlx::Type)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline)]
+pub enum SkillLevel {
+    /// Needs help.
+    Beginner,
+    /// Manages simple tasks.
+    Basic,
+    /// Works without help on usual tasks.
+    Intermediate,
+    /// Handles hard tasks.
+    Advanced,
+    /// Others turn to them.
+    Expert,
+}
+
+impl SkillLevel {
+    /// Every level, lowest first.
+    pub const ALL: [Self; 5] = [
+        Self::Beginner,
+        Self::Basic,
+        Self::Intermediate,
+        Self::Advanced,
+        Self::Expert,
+    ];
+
+    /// The level as the `fields` of a skill store it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Beginner => "beginner",
+            Self::Basic => "basic",
+            Self::Intermediate => "intermediate",
+            Self::Advanced => "advanced",
+            Self::Expert => "expert",
+        }
+    }
+}
+
+/// A mapping as listed under its skill.
 #[derive(Debug, Serialize, JsonSchema, sqlx::FromRow)]
-pub struct ListedLink {
+pub struct ListedMapping {
     /// The node the skill relates to.
     pub node_id: String,
     /// Kind of that node.
@@ -152,10 +192,10 @@ pub struct ListedLink {
     /// When it held and what shows it.
     #[serde(flatten)]
     #[sqlx(flatten)]
-    pub details: LinkDetails,
+    pub details: MappingDetails,
 }
 
-/// A skill and its links.
+/// A skill and its mappings.
 #[derive(Debug, Serialize, JsonSchema, sqlx::FromRow)]
 pub struct ListedSkill {
     /// Identifier of the node.
@@ -164,15 +204,14 @@ pub struct ListedSkill {
     pub name: String,
     /// What sort of skill it is; null when none of these is stored.
     pub kind: Option<SkillKind>,
-    /// From 1, a beginner, to 5, an expert.
-    // Any JSON: a `skill` type that the user defined keeps its own schema.
-    pub level: Option<Value>,
-    /// Links to live nodes, the latest first, up to the cap.
+    /// How good the user is at it; null when none of these is stored.
+    pub level: Option<SkillLevel>,
+    /// Mappings to live nodes, the latest first, up to the cap.
     #[sqlx(skip)]
-    pub links: Vec<ListedLink>,
-    /// How many links there are, including those left out.
+    pub mappings: Vec<ListedMapping>,
+    /// How many mappings there are, including those left out.
     #[sqlx(skip)]
-    pub total_links: i64,
+    pub total_mappings: i64,
 }
 
 /// One page of skills.
@@ -190,10 +229,10 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn every_kind_is_listed_under_its_serde_name() {
+    /// Checks that `ALL` holds every variant, and `as_str` its serde name.
+    fn assert_names<Type: JsonSchema + Serialize>(all: &[Type], stored: &[&str]) {
         // The schema lists every name of the type, so a variant missing from `ALL` shows.
-        let schema: Value = json!(schemars::schema_for!(SkillKind));
+        let schema: Value = json!(schemars::schema_for!(Type));
         let names: Vec<&str> = schema["oneOf"]
             .as_array()
             .into_iter()
@@ -201,7 +240,14 @@ mod tests {
             .filter_map(|variant: &Value| -> Option<&str> { variant["const"].as_str() })
             .collect();
 
-        assert_eq!(names, SkillKind::ALL.map(SkillKind::as_str), "{schema}");
-        assert_eq!(json!(names), json!(SkillKind::ALL));
+        assert_eq!(names, stored, "{schema}");
+        assert_eq!(json!(names), json!(all));
+    }
+
+    #[test]
+    fn every_kind_and_level_is_listed_under_its_serde_name() {
+        assert_names(&SkillKind::ALL, &SkillKind::ALL.map(SkillKind::as_str));
+        assert_names(&SkillLevel::ALL, &SkillLevel::ALL.map(SkillLevel::as_str));
+        assert!(SkillLevel::ALL.is_sorted());
     }
 }

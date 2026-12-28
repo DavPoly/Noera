@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::graph::skills::skill_constants::MAX_PROOF_CHARS;
-use crate::graph::skills::skill_model::{LinkDetails, SkillRelation};
+use crate::graph::skills::skill_model::{MappingDetails, SkillRelation};
 
 /// Input of `list_skills`.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -17,11 +17,11 @@ pub struct ListSkillsInput {
     pub offset: u32,
 }
 
-/// What names a link: the input of `unlink_skill` and `restore_skill_link`, and the output
+/// What names a mapping: the input of `unmap_skill` and `restore_skill_mapping`, and the output
 /// of the first.
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct SkillLinkKey {
+pub struct SkillMappingKey {
     /// The skill, a UUID.
     pub skill_id: String,
     /// The node it relates to, a UUID.
@@ -30,15 +30,15 @@ pub struct SkillLinkKey {
     pub relation: SkillRelation,
 }
 
-/// Input of `link_skill` and `update_skill_link`.
+/// Input of `map_skill` and `update_skill_mapping`.
 // serde does not document `deny_unknown_fields` together with `flatten`; the tests check
 // that unknown fields are still refused.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct SkillLink {
-    /// The link to save.
+pub struct SkillMapping {
+    /// The mapping to save.
     #[serde(flatten)]
-    pub key: SkillLinkKey,
+    pub key: SkillMappingKey,
     /// When it began.
     pub start: Option<String>,
     /// When it ended.
@@ -48,23 +48,23 @@ pub struct SkillLink {
     pub proof: Option<String>,
 }
 
-/// A link with its details: the output of `link_skill` and `restore_skill_link`.
+/// A mapping with its details: the output of `map_skill` and `restore_skill_mapping`.
 #[derive(Debug, Serialize, JsonSchema)]
-pub struct SavedSkillLink {
-    /// The link.
+pub struct SavedSkillMapping {
+    /// The mapping.
     #[serde(flatten)]
-    pub link: SkillLinkKey,
+    pub mapping: SkillMappingKey,
     /// The details it has.
     #[serde(flatten)]
-    pub details: LinkDetails,
+    pub details: MappingDetails,
 }
 
-/// Output of `update_skill_link`.
+/// Output of `update_skill_mapping`.
 #[derive(Debug, Serialize, JsonSchema)]
-pub struct UpdatedSkillLink {
-    /// The link as it is now.
+pub struct UpdatedSkillMapping {
+    /// The mapping as it is now.
     #[serde(flatten)]
-    pub saved: SavedSkillLink,
+    pub saved: SavedSkillMapping,
     /// The details it had before.
-    pub replaced: LinkDetails,
+    pub replaced: MappingDetails,
 }

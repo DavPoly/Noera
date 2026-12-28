@@ -29,5 +29,5 @@ pub static NAME_PATTERN: LazyLock<String> = LazyLock::new(|| -> String {
     format!("^[a-z][a-z0-9_]{{0,{max_after_first}}}$")
 });
 
-/// The node type that can be linked as a skill.
+/// The node type that can be mapped as a skill.
 pub const SKILL_TYPE: &str = "skill";

@@ -1,4 +1,4 @@
-//! The tools that link, unlink, restore and change skill links, driven through an MCP client.
+//! The tools that map, unmap, restore and change skill mappings, driven through an MCP client.
 
 // A failed expectation is how a test fails.
 #![allow(clippy::unwrap_used)]
@@ -11,10 +11,10 @@ use sqlx::PgPool;
 use support::mcp_client::{Client, call, connect, create_id, error_text, output};
 use support::node_types::node_of;
 
-/// A stored link: start, end, proof and whether it is live.
+/// A stored mapping: start, end, proof and whether it is live.
 type Row = (Option<String>, Option<String>, Option<String>, bool);
 
-/// Arguments that link a newly saved skill to a newly saved note.
+/// Arguments that map a newly saved skill to a newly saved note.
 async fn skill_and_note(client: &Client) -> Value {
     let skill: Value = node_of("skill", &json!({ "kind": "tool" }));
     let skill_id: Value = output(call(client, "create_node", skill).await)["id"].clone();
@@ -23,7 +23,7 @@ async fn skill_and_note(client: &Client) -> Value {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn second_link_is_refused_and_the_first_stays(pool: PgPool) {
+async fn second_mapping_is_refused_and_the_first_stays(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
     let key: Value = skill_and_note(&client).await;
     let mut first: Value = key.clone();
@@ -31,14 +31,14 @@ async fn second_link_is_refused_and_the_first_stays(pool: PgPool) {
     first["end"] = json!("2020");
     first["proof"] = json!(" shipped it ");
 
-    let linked: Value = output(call(&client, "link_skill", first.clone()).await);
-    let message: String = error_text(&call(&client, "link_skill", key).await);
+    let mapped: Value = output(call(&client, "map_skill", first.clone()).await);
+    let message: String = error_text(&call(&client, "map_skill", key).await);
 
     first["proof"] = json!("shipped it");
-    assert_eq!(linked, first);
-    assert!(message.contains("already linked"), "{message}");
+    assert_eq!(mapped, first);
+    assert!(message.contains("already mapped"), "{message}");
     let stored: (String, String, String) =
-        sqlx::query_as("SELECT start_date, end_date, proof FROM skill_links")
+        sqlx::query_as("SELECT start_date, end_date, proof FROM skill_mappings")
             .fetch_one(&pool)
             .await
             .unwrap();
@@ -54,18 +54,18 @@ async fn update_replaces_the_details_and_keeps_the_old_row(pool: PgPool) {
     let mut arguments: Value = skill_and_note(&client).await;
     arguments["start"] = json!("2027");
     arguments["proof"] = json!("old");
-    output(call(&client, "link_skill", arguments.clone()).await);
+    output(call(&client, "map_skill", arguments.clone()).await);
     arguments["start"] = json!(null);
     arguments["end"] = json!("2028");
     arguments["proof"] = json!(null);
 
-    let updated: Value = output(call(&client, "update_skill_link", arguments.clone()).await);
+    let updated: Value = output(call(&client, "update_skill_mapping", arguments.clone()).await);
 
     let mut expected: Value = arguments;
     expected["replaced"] = json!({ "start": "2027", "end": null, "proof": "old" });
     assert_eq!(updated, expected);
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT start_date, end_date, proof, deleted_at IS NULL FROM skill_links \
+        "SELECT start_date, end_date, proof, deleted_at IS NULL FROM skill_mappings \
          ORDER BY created_at",
     )
     .fetch_all(&pool)
@@ -76,22 +76,22 @@ async fn update_replaces_the_details_and_keeps_the_old_row(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn linking_after_unlink_saves_only_what_is_given(pool: PgPool) {
+async fn mapping_after_unmap_saves_only_what_is_given(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
     let key: Value = skill_and_note(&client).await;
     let mut detailed: Value = key.clone();
     detailed["proof"] = json!("old");
-    output(call(&client, "link_skill", detailed).await);
+    output(call(&client, "map_skill", detailed).await);
 
-    let removed: Value = output(call(&client, "unlink_skill", key.clone()).await);
-    let message: String = error_text(&call(&client, "unlink_skill", key.clone()).await);
-    let linked: Value = output(call(&client, "link_skill", key.clone()).await);
+    let removed: Value = output(call(&client, "unmap_skill", key.clone()).await);
+    let message: String = error_text(&call(&client, "unmap_skill", key.clone()).await);
+    let mapped: Value = output(call(&client, "map_skill", key.clone()).await);
 
     assert_eq!(removed, key);
-    assert!(message.contains("not linked"), "{message}");
-    assert_eq!(linked["proof"], json!(null));
+    assert!(message.contains("not mapped"), "{message}");
+    assert_eq!(mapped["proof"], json!(null));
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT start_date, end_date, proof, deleted_at IS NULL FROM skill_links \
+        "SELECT start_date, end_date, proof, deleted_at IS NULL FROM skill_mappings \
          ORDER BY created_at",
     )
     .fetch_all(&pool)
@@ -102,31 +102,31 @@ async fn linking_after_unlink_saves_only_what_is_given(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn restore_brings_back_the_latest_removed_link(pool: PgPool) {
+async fn restore_brings_back_the_latest_removed_mapping(pool: PgPool) {
     let client: Client = connect(pool).await;
     let key: Value = skill_and_note(&client).await;
     let mut latest: Value = key.clone();
     for proof in ["first", "second"] {
         latest["proof"] = json!(proof);
-        output(call(&client, "link_skill", latest.clone()).await);
-        output(call(&client, "unlink_skill", key.clone()).await);
+        output(call(&client, "map_skill", latest.clone()).await);
+        output(call(&client, "unmap_skill", key.clone()).await);
     }
     let mut never_removed: Value = key.clone();
     never_removed["relation"] = json!("taught");
 
-    let none: String = error_text(&call(&client, "restore_skill_link", never_removed).await);
-    let restored: Value = output(call(&client, "restore_skill_link", key.clone()).await);
-    let live: String = error_text(&call(&client, "restore_skill_link", key).await);
+    let none: String = error_text(&call(&client, "restore_skill_mapping", never_removed).await);
+    let restored: Value = output(call(&client, "restore_skill_mapping", key.clone()).await);
+    let live: String = error_text(&call(&client, "restore_skill_mapping", key).await);
 
     latest["start"] = json!(null);
     latest["end"] = json!(null);
     assert_eq!(restored, latest);
-    assert!(none.contains("no removed link"), "{none}");
-    assert!(live.contains("already linked"), "{live}");
+    assert!(none.contains("no removed mapping"), "{none}");
+    assert!(live.contains("already mapped"), "{live}");
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn bad_link_is_refused(pool: PgPool) {
+async fn bad_mapping_is_refused(pool: PgPool) {
     let client: Client = connect(pool).await;
     let key: Value = skill_and_note(&client).await;
 
@@ -151,11 +151,11 @@ async fn bad_link_is_refused(pool: PgPool) {
         let mut arguments: Value = key.clone();
         arguments[field] = value;
 
-        let message: String = error_text(&call(&client, "link_skill", arguments).await);
+        let message: String = error_text(&call(&client, "map_skill", arguments).await);
 
         assert!(message.contains(expected), "{message}");
     }
-    for tool in ["unlink_skill", "restore_skill_link"] {
+    for tool in ["unmap_skill", "restore_skill_mapping"] {
         let mut arguments: Value = key.clone();
         arguments["proof"] = json!("a");
 
@@ -166,25 +166,25 @@ async fn bad_link_is_refused(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn only_a_live_skill_is_linked_to_a_live_node(pool: PgPool) {
+async fn only_a_live_skill_is_mapped_to_a_live_node(pool: PgPool) {
     let client: Client = connect(pool).await;
     let key: Value = skill_and_note(&client).await;
     let note: Value = create_id(&client, "Other", "").await;
     let mut not_a_skill: Value = key.clone();
     not_a_skill["skill_id"] = note;
 
-    let message: String = error_text(&call(&client, "link_skill", not_a_skill).await);
+    let message: String = error_text(&call(&client, "map_skill", not_a_skill).await);
 
     assert!(message.contains("not a skill"), "{message}");
-    let message: String = error_text(&call(&client, "update_skill_link", key.clone()).await);
-    assert!(message.contains("not linked"), "{message}");
-    output(call(&client, "link_skill", key.clone()).await);
+    let message: String = error_text(&call(&client, "update_skill_mapping", key.clone()).await);
+    assert!(message.contains("not mapped"), "{message}");
+    output(call(&client, "map_skill", key.clone()).await);
     let node: Value = json!({ "id": key["node_id"], "expected_revision": 1 });
     output(call(&client, "delete_node", node).await);
-    for tool in ["link_skill", "update_skill_link", "restore_skill_link"] {
+    for tool in ["map_skill", "update_skill_mapping", "restore_skill_mapping"] {
         let message: String = error_text(&call(&client, tool, key.clone()).await);
         assert!(message.contains("`node_id` node is deleted"), "{message}");
     }
-    // A link can still be removed once its node is deleted.
-    output(call(&client, "unlink_skill", key).await);
+    // A mapping can still be removed once its node is deleted.
+    output(call(&client, "unmap_skill", key).await);
 }
