@@ -3,10 +3,11 @@
 //! A change locks the node, archives the current row, then rewrites it, all in one
 //! transaction.
 
+use sqlx::types::Json;
 use sqlx::{PgConnection, PgExecutor};
 use uuid::Uuid;
 
-use super::version_model::{Version, VersionSummary};
+use super::version_model::{Content, Version, VersionSummary};
 use crate::graph::node_model::Node;
 
 /// The node with this id, locked against other changes until the transaction ends.
@@ -19,7 +20,7 @@ pub async fn lock_node(
     id: Uuid,
 ) -> Result<Option<Node>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT id, node_type, title, body, revision, created_at, updated_at, deleted_at \
+        "SELECT id, node_type, title, body, fields, revision, created_at, updated_at, deleted_at \
          FROM nodes WHERE id = $1 FOR UPDATE",
     )
     .bind(id)
@@ -34,8 +35,10 @@ pub async fn lock_node(
 /// Returns an error when the insert fails.
 pub async fn archive_node(connection: &mut PgConnection, id: Uuid) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO node_versions (node_id, revision, title, body, updated_at, deleted_at) \
-         SELECT id, revision, title, body, updated_at, deleted_at FROM nodes WHERE id = $1",
+        "INSERT INTO node_versions \
+         (node_id, revision, title, body, fields, updated_at, deleted_at) \
+         SELECT id, revision, title, body, fields, updated_at, deleted_at \
+         FROM nodes WHERE id = $1",
     )
     .bind(id)
     .execute(connection)
@@ -43,7 +46,7 @@ pub async fn archive_node(connection: &mut PgConnection, id: Uuid) -> Result<(),
     Ok(())
 }
 
-/// Sets title and body as the next revision.
+/// Sets title, body and fields as the next revision.
 ///
 /// # Errors
 ///
@@ -51,17 +54,18 @@ pub async fn archive_node(connection: &mut PgConnection, id: Uuid) -> Result<(),
 pub async fn rewrite_node(
     connection: &mut PgConnection,
     id: Uuid,
-    title: &str,
-    body: &str,
+    content: &Content,
 ) -> Result<Node, sqlx::Error> {
     sqlx::query_as(
-        "UPDATE nodes SET title = $2, body = $3, revision = revision + 1, updated_at = now() \
-         WHERE id = $1 \
-         RETURNING id, node_type, title, body, revision, created_at, updated_at, deleted_at",
+        "UPDATE nodes SET title = $2, body = $3, fields = $4, revision = revision + 1, \
+         updated_at = now() WHERE id = $1 \
+         RETURNING id, node_type, title, body, fields, revision, created_at, updated_at, \
+         deleted_at",
     )
     .bind(id)
-    .bind(title)
-    .bind(body)
+    .bind(&content.title)
+    .bind(&content.body)
+    .bind(Json(&content.fields))
     .fetch_one(connection)
     .await
 }
@@ -79,7 +83,8 @@ pub async fn set_deleted(
     sqlx::query_as(
         "UPDATE nodes SET deleted_at = CASE WHEN $2 THEN now() END, \
          revision = revision + 1, updated_at = now() WHERE id = $1 \
-         RETURNING id, node_type, title, body, revision, created_at, updated_at, deleted_at",
+         RETURNING id, node_type, title, body, fields, revision, created_at, updated_at, \
+         deleted_at",
     )
     .bind(id)
     .bind(deleted)
@@ -121,10 +126,11 @@ pub async fn find_version(
     revision: i32,
 ) -> Result<Option<Version>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT revision, title, body, updated_at, deleted_at IS NOT NULL AS deleted FROM ( \
-         SELECT revision, title, body, updated_at, deleted_at FROM nodes WHERE id = $1 \
+        "SELECT revision, title, body, fields, updated_at, deleted_at IS NOT NULL AS deleted \
+         FROM ( \
+         SELECT revision, title, body, fields, updated_at, deleted_at FROM nodes WHERE id = $1 \
          UNION ALL \
-         SELECT revision, title, body, updated_at, deleted_at FROM node_versions \
+         SELECT revision, title, body, fields, updated_at, deleted_at FROM node_versions \
          WHERE node_id = $1 \
          ) AS versions WHERE revision = $2",
     )

@@ -1,11 +1,13 @@
 //! Shapes of nodes and the validation of new ones.
 
+use serde_json::{Map, Value};
 use sqlx::types::chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use super::node_constants::{MAX_BODY_CHARS, MAX_TITLE_CHARS};
 use crate::common::errors::ValidationError;
 use crate::common::validation::check_text;
+use crate::graph::fields::field_validation::check_fields;
 
 /// A stored node.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -18,6 +20,9 @@ pub struct Node {
     pub title: String,
     /// Full text.
     pub body: String,
+    /// Extra fields that the type defines.
+    #[sqlx(json)]
+    pub fields: Map<String, Value>,
     /// Version number, starting at 1.
     pub revision: i32,
     /// When the node was saved.
@@ -47,6 +52,7 @@ pub struct NewNode {
     node_type: String,
     title: String,
     body: String,
+    fields: Map<String, Value>,
 }
 
 impl NewNode {
@@ -55,16 +61,23 @@ impl NewNode {
     /// # Errors
     ///
     /// Returns [`ValidationError`] when the title is blank or longer than
-    /// [`MAX_TITLE_CHARS`], the body is longer than [`MAX_BODY_CHARS`], or either holds
-    /// a NUL character.
-    pub fn new(node_type: String, title: String, body: String) -> Result<Self, ValidationError> {
+    /// [`MAX_TITLE_CHARS`], the body is longer than [`MAX_BODY_CHARS`], either holds a
+    /// NUL character, or [`check_fields`] refuses the fields.
+    pub fn new(
+        node_type: String,
+        title: String,
+        body: String,
+        fields: Map<String, Value>,
+    ) -> Result<Self, ValidationError> {
         check_title(&title)?;
         check_body(&body)?;
         check_text("type", &node_type, MAX_TITLE_CHARS)?;
+        check_fields(&fields)?;
         Ok(Self {
             node_type,
             title,
             body,
+            fields,
         })
     }
 
@@ -84,6 +97,12 @@ impl NewNode {
     #[must_use]
     pub fn body(&self) -> &str {
         &self.body
+    }
+
+    /// Extra fields of the type.
+    #[must_use]
+    pub fn fields(&self) -> &Map<String, Value> {
+        &self.fields
     }
 }
 
@@ -153,7 +172,8 @@ mod tests {
     use super::*;
 
     fn new_note(title: &str, body: &str) -> Result<NewNode, ValidationError> {
-        NewNode::new("note".to_owned(), title.to_owned(), body.to_owned())
+        let fields: Map<String, Value> = Map::new();
+        NewNode::new("note".to_owned(), title.to_owned(), body.to_owned(), fields)
     }
 
     #[test]

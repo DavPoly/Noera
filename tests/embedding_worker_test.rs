@@ -22,6 +22,7 @@ use noera::retrieval::embedding::embedder::Embedder;
 use noera::retrieval::embedding::embedding_constants::EMBEDDING_DIMENSIONS;
 use noera::retrieval::search::search_model::{SearchHit, SearchRequest};
 use pgvector::Vector;
+use serde_json::Map;
 use serde_json::json;
 use sqlx::PgPool;
 use support::mcp_client::{Client, HeldEmbedder, call, connect_to};
@@ -54,8 +55,13 @@ fn two_sections() -> [String; 2] {
 
 /// Saves a note, whose chunks then wait.
 async fn save_waiting(pool: &PgPool, body: &str) -> Node {
-    let node: NewNode =
-        NewNode::new("note".to_owned(), "Boiler".to_owned(), body.to_owned()).unwrap();
+    let node: NewNode = NewNode::new(
+        "note".to_owned(),
+        "Boiler".to_owned(),
+        body.to_owned(),
+        Map::new(),
+    )
+    .unwrap();
     NodeService::new(pool.clone(), Arc::new(WordEmbedder))
         .create(node, || -> bool { false })
         .await
@@ -164,7 +170,7 @@ async fn edit_while_embedding_leaves_no_stale_vector(pool: PgPool) {
         tokio::spawn(async move { worker.embed_next().await });
     let _has_started: Receiver<()> = next_start(has_started).await;
 
-    let edit: NodeEdit = NodeEdit::new(None, Some("Replaced".to_owned())).unwrap();
+    let edit: NodeEdit = NodeEdit::new(None, Some("Replaced".to_owned()), None).unwrap();
     let target: Target = Target {
         id: node.id,
         expected_revision: 1,

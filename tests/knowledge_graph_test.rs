@@ -16,6 +16,7 @@ use noera::graph::search_context::context_service::SearchContextService;
 use noera::retrieval::embedding::embedder::Embedder;
 use noera::retrieval::search::search_model::{SearchHit, SearchRequest};
 use pgvector::Vector;
+use serde_json::Map;
 use sqlx::pool::PoolConnectionMetadata;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgConnection, PgPool};
@@ -46,7 +47,13 @@ impl Embedder for RefusingEmbedder {
 }
 
 async fn save(pool: &PgPool, title: &str, body: &str) -> Node {
-    let node: NewNode = NewNode::new("note".to_owned(), title.to_owned(), body.to_owned()).unwrap();
+    let node: NewNode = NewNode::new(
+        "note".to_owned(),
+        title.to_owned(),
+        body.to_owned(),
+        Map::new(),
+    )
+    .unwrap();
     let saved: Node = NodeService::new(pool.clone(), Arc::new(WordEmbedder))
         .create(node, || -> bool { false })
         .await
@@ -129,8 +136,13 @@ async fn node_is_saved_and_listed_under_a_defined_type(pool: PgPool) {
         .await
         .unwrap();
     let nodes: NodeService = NodeService::new(pool, Arc::new(WordEmbedder));
-    let cake: NewNode =
-        NewNode::new("recipe".to_owned(), "Cake".to_owned(), "Lemon".to_owned()).unwrap();
+    let cake: NewNode = NewNode::new(
+        "recipe".to_owned(),
+        "Cake".to_owned(),
+        "Lemon".to_owned(),
+        Map::new(),
+    )
+    .unwrap();
 
     let saved: Node = nodes.create(cake, || -> bool { false }).await.unwrap();
     let request: ListRequest = ListRequest::new(Some("recipe".to_owned()), false).unwrap();
@@ -143,8 +155,13 @@ async fn node_is_saved_and_listed_under_a_defined_type(pool: PgPool) {
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn unknown_type_saves_nothing(pool: PgPool) {
-    let node: NewNode =
-        NewNode::new("recipe".to_owned(), "Cake".to_owned(), String::new()).unwrap();
+    let node: NewNode = NewNode::new(
+        "recipe".to_owned(),
+        "Cake".to_owned(),
+        String::new(),
+        Map::new(),
+    )
+    .unwrap();
 
     let result: Result<Node, Error> = NodeService::new(pool.clone(), Arc::new(WordEmbedder))
         .create(node, || -> bool { false })
@@ -156,7 +173,13 @@ async fn unknown_type_saves_nothing(pool: PgPool) {
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn refused_document_saves_nothing(pool: PgPool) {
-    let node: NewNode = NewNode::new("note".to_owned(), "Cake".to_owned(), String::new()).unwrap();
+    let node: NewNode = NewNode::new(
+        "note".to_owned(),
+        "Cake".to_owned(),
+        String::new(),
+        Map::new(),
+    )
+    .unwrap();
     let service: NodeService = NodeService::new(pool.clone(), Arc::new(RefusingEmbedder));
 
     let result: Result<Node, Error> = service.create(node, || -> bool { false }).await;
@@ -167,7 +190,13 @@ async fn refused_document_saves_nothing(pool: PgPool) {
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn failed_chunk_insert_rolls_back_the_node(pool: PgPool) {
-    let node: NewNode = NewNode::new("note".to_owned(), "Cake".to_owned(), String::new()).unwrap();
+    let node: NewNode = NewNode::new(
+        "note".to_owned(),
+        "Cake".to_owned(),
+        String::new(),
+        Map::new(),
+    )
+    .unwrap();
     sqlx::query("ALTER TABLE chunks ADD CONSTRAINT refuse_chunks CHECK (false)")
         .execute(&pool)
         .await

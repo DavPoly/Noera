@@ -1,5 +1,6 @@
 //! SQL for nodes and their chunks.
 
+use sqlx::types::Json;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
@@ -16,12 +17,14 @@ pub async fn insert_node(
     node: &NewNode,
 ) -> Result<Node, sqlx::Error> {
     sqlx::query_as(
-        "INSERT INTO nodes (node_type, title, body) VALUES ($1, $2, $3) \
-         RETURNING id, node_type, title, body, revision, created_at, updated_at, deleted_at",
+        "INSERT INTO nodes (node_type, title, body, fields) VALUES ($1, $2, $3, $4) \
+         RETURNING id, node_type, title, body, fields, revision, created_at, updated_at, \
+         deleted_at",
     )
     .bind(node.node_type())
     .bind(node.title())
     .bind(node.body())
+    .bind(Json(node.fields()))
     .fetch_one(connection)
     .await
 }
@@ -87,7 +90,7 @@ pub async fn delete_chunks(
 /// Returns an error when the query fails.
 pub async fn find_node(pool: &PgPool, id: Uuid) -> Result<Option<Node>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT id, node_type, title, body, revision, created_at, updated_at, deleted_at \
+        "SELECT id, node_type, title, body, fields, revision, created_at, updated_at, deleted_at \
          FROM nodes WHERE id = $1",
     )
     .bind(id)

@@ -2,6 +2,7 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use sqlx::types::chrono::{DateTime, Utc};
 
 use crate::graph::node_constants::{MAX_BODY_CHARS, MAX_TITLE_CHARS};
@@ -22,6 +23,8 @@ pub struct UpdateNodeInput {
     /// New full text.
     #[schemars(length(max = MAX_BODY_CHARS))]
     pub body: Option<String>,
+    /// New extra fields, replacing all of them.
+    pub fields: Option<Map<String, Value>>,
 }
 
 /// Input of `delete_node` and `restore_node`.
@@ -40,7 +43,7 @@ pub struct ChangeStateInput {
 pub struct RevertNodeInput {
     /// Identifier of the node, a UUID.
     pub id: String,
-    /// Earlier revision whose title and body to bring back.
+    /// Earlier revision whose title, body and fields to bring back.
     pub revision: i32,
     /// Revision the node is at now.
     pub expected_revision: i32,
@@ -88,6 +91,8 @@ pub struct VersionOutput {
     pub summary: VersionSummaryOutput,
     /// Full text at that revision.
     pub body: String,
+    /// Extra fields at that revision.
+    pub fields: Map<String, Value>,
 }
 
 impl From<VersionSummary> for VersionSummaryOutput {
@@ -106,6 +111,7 @@ impl From<Version> for VersionOutput {
         Self {
             summary: version.summary.into(),
             body: version.body,
+            fields: version.fields,
         }
     }
 }

@@ -1,18 +1,18 @@
 //! Descriptions of the tools that change and list nodes.
 
 /// Description of `update_node`.
-pub const UPDATE_NODE_DESCRIPTION: &str = "Change the title, the body or both of a saved node. \
+pub const UPDATE_NODE_DESCRIPTION: &str = "Change the title, body or `fields` of a saved node. \
 Read the node with `get_node` first. Input: `id`, `expected_revision` (the revision you read) and \
-at least one of `title` (1 to 200 characters, not blank) and `body` (0 to 20000 characters, at \
-most 100 chunks); a value you give replaces the old one whole, and one you leave out stays. \
-Returns `id`, `type`, `title` and the new `revision`, and `embedding_status`. The old version is \
-kept and can be read with `get_history` or brought back with `revert_node`. The new text is \
-embedded in the background; until then `search` does not find the node. Fails without saving \
-anything when the node is at another revision (read it again), is deleted (use `restore_node` \
-first) or does not exist, a limit is broken, the text has too many tokens for the model or the \
-database is unreachable. Example: \
-{\"id\": \"3f2b8c1e-5d4a-4b7e-9c1f-0a2b3c4d5e6f\", \"expected_revision\": 1, \"body\": \"The \
-boiler was serviced in April.\"}";
+at least one of `title` (1 to 200 characters, not blank), `body` (0 to 20000 characters, at most \
+100 chunks) and `fields` (all of them, matching the type's schema, at most 4000 characters); a \
+value you give replaces the old one whole, and one you leave out stays. Returns `id`, `type`, \
+`title` and the new `revision`, and `embedding_status`. The old version is kept and can be read \
+with `get_history` or brought back with `revert_node`. New text is embedded in the background; \
+until then `search` does not find the node. Fails without saving anything when the node is at \
+another revision (read it again), is deleted (use `restore_node` first) or does not exist, a limit \
+is broken, `fields` do not match, the text has too many tokens for the model or the database is \
+unreachable. Example: {\"id\": \"3f2b8c1e-5d4a-4b7e-9c1f-0a2b3c4d5e6f\", \"expected_revision\": 1, \
+\"body\": \"The boiler was serviced in April.\"}";
 
 /// Description of `delete_node`.
 pub const DELETE_NODE_DESCRIPTION: &str = "Delete a node, only when the user asks for it. \
@@ -32,23 +32,23 @@ revision, is not deleted or does not exist, or the database is unreachable. \
 Example: {\"id\": \"3f2b8c1e-5d4a-4b7e-9c1f-0a2b3c4d5e6f\", \"expected_revision\": 3}";
 
 /// Description of `revert_node`.
-pub const REVERT_NODE_DESCRIPTION: &str = "Bring back the title and body a node had at an earlier \
-revision, saved as a new revision; no version is lost. Look up the revision with `get_history`. \
-Input: `id`, `revision` (the earlier one to bring back) and `expected_revision` (the current one). \
-Returns `id`, `type`, `title` and the new `revision`, and `embedding_status`. The text is \
-embedded in the background; until then `search` does not find the node. Fails without saving \
-anything when the node is at another revision than expected, is deleted (use `restore_node` \
+pub const REVERT_NODE_DESCRIPTION: &str = "Bring back the title, body and `fields` a node had at \
+an earlier revision, saved as a new revision; no version is lost. Look up the revision with \
+`get_history`. Input: `id`, `revision` (the earlier one to bring back) and `expected_revision` \
+(the current one). Returns `id`, `type`, `title` and the new `revision`, and `embedding_status`. \
+The text is embedded in the background; until then `search` does not find the node. Fails without \
+saving anything when the node is at another revision than expected, is deleted (use `restore_node` \
 first) or does not exist, has no such earlier revision, or the database is unreachable. Example: \
 {\"id\": \"3f2b8c1e-5d4a-4b7e-9c1f-0a2b3c4d5e6f\", \"revision\": 1, \"expected_revision\": 3}";
 
 /// Description of `get_history`.
-pub const GET_HISTORY_DESCRIPTION: &str = "See the earlier versions of a node, deleted or \
-not. Input: `id` and optionally `revision`, to also read the body of that version. Returns \
-`current_revision` and `versions`, newest first, at most 100, the current one included, each \
-with `revision`, `title`, `updated_at` (RFC 3339, UTC) and `deleted`. With `revision` it also \
-returns `version`, the same fields and `body`; otherwise `version` is null. Changes nothing. \
-Fails when the node or the revision does not exist, or the database is unreachable. \
-Example: {\"id\": \"3f2b8c1e-5d4a-4b7e-9c1f-0a2b3c4d5e6f\", \"revision\": 1}";
+pub const GET_HISTORY_DESCRIPTION: &str = "See the earlier versions of a node, deleted or not. \
+Input: `id` and optionally `revision`, to also read the body of that version. Returns \
+`current_revision` and `versions`, newest first, at most 100, the current one included, each with \
+`revision`, `title`, `updated_at` (RFC 3339, UTC) and `deleted`. With `revision` it also returns \
+`version`, the same with `body` and `fields`; otherwise `version` is null. Changes nothing. Fails \
+when the node or the revision does not exist, or the database is unreachable. Example: {\"id\": \
+\"3f2b8c1e-5d4a-4b7e-9c1f-0a2b3c4d5e6f\", \"revision\": 1}";
 
 /// Description of `list_nodes`.
 pub const LIST_NODES_DESCRIPTION: &str = "List saved nodes, the latest change first, without \
@@ -64,6 +64,7 @@ long, or the database is unreachable. Example: {\"deleted\": true}";
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::graph::fields::field_constants::MAX_FIELDS_CHARS;
     use crate::graph::node_constants::{MAX_BODY_CHARS, MAX_LISTED_NODES, MAX_TITLE_CHARS};
     use crate::graph::versioning::version_constants::MAX_HISTORY_VERSIONS;
 
@@ -77,6 +78,10 @@ mod tests {
             (
                 UPDATE_NODE_DESCRIPTION,
                 format!("0 to {MAX_BODY_CHARS} characters"),
+            ),
+            (
+                UPDATE_NODE_DESCRIPTION,
+                format!("at most {MAX_FIELDS_CHARS} characters"),
             ),
             (
                 GET_HISTORY_DESCRIPTION,

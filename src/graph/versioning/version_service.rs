@@ -2,25 +2,29 @@
 
 use std::sync::Arc;
 
+use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use super::version_constants::MAX_HISTORY_VERSIONS;
 use super::version_gateway;
-use super::version_model::{History, NodeEdit, Target, Version, VersionSummary};
+use super::version_model::{Content, History, NodeEdit, Target, Version, VersionSummary};
 use crate::common::errors::Error;
 use crate::graph::chunks::chunk_service;
+use crate::graph::fields::field_validation;
 use crate::graph::node_gateway;
 use crate::graph::node_model::Node;
+use crate::graph::node_types::type_gateway;
+use crate::graph::node_types::type_model::NodeType;
 use crate::retrieval::chunking::chunk_model::Chunk;
 use crate::retrieval::embedding::embedder::Embedder;
 
 /// What one change does to a node.
 enum Change {
     Rewrite {
-        title: String,
-        body: String,
-        chunks: Vec<Chunk>,
+        content: Content,
+        /// `None` keeps the chunks: the text did not change.
+        chunks: Option<Vec<Chunk>>,
     },
     Delete,
     Restore,
@@ -52,25 +56,48 @@ impl VersionService {
         Self { pool, embedder }
     }
 
-    /// Replaces the title, the body or both, and the chunks with them.
+    /// Replaces the values that the edit gives. Chunks are replaced only when it gives a
+    /// title or a body.
     ///
     /// # Errors
     ///
     /// Returns [`Error::NodeNotFound`], [`Error::RevisionConflict`],
-    /// [`Error::NodeDeleted`], [`Error::Embedding`], [`Error::Cancelled`] or
-    /// [`Error::Database`].
+    /// [`Error::NodeDeleted`], [`Error::InvalidFields`], [`Error::Embedding`],
+    /// [`Error::Cancelled`] or [`Error::Database`].
     pub async fn update(
         &self,
         target: Target,
         edit: NodeEdit,
-        is_cancelled: impl Fn() -> bool + Send,
+        mut is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<Node, Error> {
         let current: Node = self.live_node(target).await?;
-        let (title, body): (String, String) = edit.apply(current.title, current.body);
-        self.rewrite(target, (title, body), is_cancelled).await
+        if let Some(fields) = edit.fields() {
+            let node_type: Option<NodeType> =
+                type_gateway::find_type(&self.pool, &current.node_type).await?;
+            let schema: Option<&Value> =
+                node_type
+                    .as_ref()
+                    .and_then(|node_type: &NodeType| -> Option<&Value> {
+                        node_type.field_schema.as_ref()
+                    });
+            field_validation::check_against(schema, fields)?;
+        }
+        let has_new_text: bool = edit.gives_text();
+        let content: Content = edit.apply(Content {
+            title: current.title,
+            body: current.body,
+            fields: current.fields,
+        });
+        let chunks: Option<Vec<Chunk>> = if has_new_text {
+            Some(self.prepare(&content, &mut is_cancelled).await?)
+        } else {
+            None
+        };
+        let change: Change = Change::Rewrite { content, chunks };
+        self.commit(target, change, is_cancelled).await
     }
 
-    /// Saves the title and body of an earlier revision as a new one.
+    /// Saves the title, body and fields of an earlier revision as a new one.
     ///
     /// # Errors
     ///
@@ -80,7 +107,7 @@ impl VersionService {
         &self,
         target: Target,
         revision: i32,
-        is_cancelled: impl Fn() -> bool + Send,
+        mut is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<Node, Error> {
         self.live_node(target).await?;
         if revision >= target.expected_revision {
@@ -89,8 +116,17 @@ impl VersionService {
         let earlier: Version = version_gateway::find_version(&self.pool, target.id, revision)
             .await?
             .ok_or(Error::RevisionNotFound)?;
-        self.rewrite(target, (earlier.summary.title, earlier.body), is_cancelled)
-            .await
+        let content: Content = Content {
+            title: earlier.summary.title,
+            body: earlier.body,
+            fields: earlier.fields,
+        };
+        let chunks: Vec<Chunk> = self.prepare(&content, &mut is_cancelled).await?;
+        let change: Change = Change::Rewrite {
+            content,
+            chunks: Some(chunks),
+        };
+        self.commit(target, change, is_cancelled).await
     }
 
     /// Marks a node deleted. Its chunks are kept, and search skips them.
@@ -159,20 +195,14 @@ impl VersionService {
         Ok(node)
     }
 
-    async fn rewrite(
+    /// The checked chunks of new text.
+    async fn prepare(
         &self,
-        target: Target,
-        (title, body): (String, String),
-        mut is_cancelled: impl Fn() -> bool + Send,
-    ) -> Result<Node, Error> {
-        let chunks: Vec<Chunk> =
-            chunk_service::prepare_chunks(&self.embedder, &title, &body, &mut is_cancelled).await?;
-        let change: Change = Change::Rewrite {
-            title,
-            body,
-            chunks,
-        };
-        self.commit(target, change, is_cancelled).await
+        content: &Content,
+        is_cancelled: &mut (impl Fn() -> bool + Send),
+    ) -> Result<Vec<Chunk>, Error> {
+        chunk_service::prepare_chunks(&self.embedder, &content.title, &content.body, is_cancelled)
+            .await
     }
 
     /// Applies a change in one transaction. The state is checked under a row lock, so a
@@ -215,23 +245,20 @@ impl VersionService {
         target: Target,
         change: Change,
     ) -> Result<Node, sqlx::Error> {
-        let (title, body, chunks): (String, String, Vec<Chunk>) = match change {
+        let (content, chunks): (Content, Option<Vec<Chunk>>) = match change {
             Change::Delete => {
                 return version_gateway::set_deleted(connection, target.id, true).await;
             }
             Change::Restore => {
                 return version_gateway::set_deleted(connection, target.id, false).await;
             }
-            Change::Rewrite {
-                title,
-                body,
-                chunks,
-            } => (title, body, chunks),
+            Change::Rewrite { content, chunks } => (content, chunks),
         };
-        let saved: Node =
-            version_gateway::rewrite_node(connection, target.id, &title, &body).await?;
-        let model: &str = self.embedder.model_name();
-        chunk_service::replace_chunks(connection, target.id, chunks, model).await?;
+        let saved: Node = version_gateway::rewrite_node(connection, target.id, &content).await?;
+        if let Some(chunks) = chunks {
+            let model: &str = self.embedder.model_name();
+            chunk_service::replace_chunks(connection, target.id, chunks, model).await?;
+        }
         Ok(saved)
     }
 }

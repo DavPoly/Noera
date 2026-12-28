@@ -5,6 +5,7 @@ use std::sync::Arc;
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::model::{Implementation, ServerCapabilities, ServerConfig};
 use rmcp::{ServerHandler, tool, tool_handler, tool_router};
+use serde_json::{Map, Value};
 use sqlx::PgPool;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -71,7 +72,8 @@ impl McpToolServer {
         Parameters(input): Parameters<CreateNodeInput>,
         cancellation: CancellationToken,
     ) -> Result<Json<SavedNodeOutput>, String> {
-        let node: NewNode = NewNode::new(input.node_type, input.title, input.body)
+        let fields: Map<String, Value> = input.fields.unwrap_or_default();
+        let node: NewNode = NewNode::new(input.node_type, input.title, input.body, fields)
             .map_err(|error: ValidationError| -> String { report("create_node", &error.into()) })?;
         let saved: Node = self
             .node_service
