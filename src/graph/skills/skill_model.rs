@@ -50,6 +50,11 @@ impl LinkKey {
             relation,
         })
     }
+
+    /// The skill and the node, each named by its input.
+    pub(super) fn ends(&self) -> [(&'static str, Uuid); 2] {
+        [("skill_id", self.skill_id), ("node_id", self.node_id)]
+    }
 }
 
 /// When a link held and what shows it, checked.

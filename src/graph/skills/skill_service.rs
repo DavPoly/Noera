@@ -37,17 +37,24 @@ impl SkillService {
         is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<(), Error> {
         let mut transaction: Transaction<Postgres> = self.pool.begin().await?;
-        let ends: [(&str, Uuid); 2] = [("skill_id", key.skill_id), ("node_id", key.node_id)];
+        let ends: [(&str, Uuid); 2] = key.ends();
         let found: Vec<LockedEnd> = node_end_gateway::lock_ends(&mut transaction, ends).await?;
         check_ends(ends, &found)?;
-        if found.iter().any(|node: &LockedEnd| -> bool {
-            node.id == key.skill_id && node.node_type != SKILL_TYPE
-        }) {
-            return Err(Error::NotASkill);
-        }
+        check_is_skill(key.skill_id, &found)?;
         if !skill_gateway::insert_link(&mut transaction, key, details).await? {
             return Err(Error::AlreadyLinked);
         }
         commit_unless_cancelled(transaction, is_cancelled).await
     }
+}
+
+/// Refuses the link unless the node given as the skill has the skill type.
+fn check_is_skill(skill_id: Uuid, found: &[LockedEnd]) -> Result<(), Error> {
+    if found
+        .iter()
+        .any(|node: &LockedEnd| -> bool { node.id == skill_id && node.node_type != SKILL_TYPE })
+    {
+        return Err(Error::NotASkill);
+    }
+    Ok(())
 }
