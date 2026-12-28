@@ -11,6 +11,16 @@ pub const UPDATE_SKILL_LINK_DESCRIPTION: &str = "Change the dates or proof of a 
 `link_skill`. Input as for `link_skill`; `start`, `end` and `proof` replace all three, clearing \
 those left out. Returns the old three as `replaced`.";
 
+/// Description of `unlink_skill`.
+pub const UNLINK_SKILL_DESCRIPTION: &str = "Remove a link made by `link_skill`. Use it only when \
+the user asks. The removed link stays in the history: \
+`restore_skill_link` brings it back, `link_skill` does not.";
+
+/// Description of `restore_skill_link`.
+pub const RESTORE_SKILL_LINK_DESCRIPTION: &str = "Bring back the latest link removed by \
+`unlink_skill`, with its dates and proof. Use it only when the user asks. Input as for \
+`unlink_skill`.";
+
 #[cfg(test)]
 mod tests {
     use super::*;
