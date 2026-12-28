@@ -33,6 +33,11 @@ impl ConnectionKey {
         })
     }
 
+    /// Both ends, each named by its input.
+    pub(super) fn ends(&self) -> [(&'static str, Uuid); 2] {
+        [("from", self.source_id), ("to", self.target_id)]
+    }
+
     /// Node the connection starts at.
     #[must_use]
     pub fn source_id(&self) -> Uuid {

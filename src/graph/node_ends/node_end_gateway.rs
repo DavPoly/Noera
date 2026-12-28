@@ -18,8 +18,9 @@ pub struct LockedEnd {
 /// calls cannot block each other. Returns each node found.
 pub async fn lock_ends(
     connection: &mut PgConnection,
-    ids: [Uuid; 2],
+    ends: [(&'static str, Uuid); 2],
 ) -> Result<Vec<LockedEnd>, sqlx::Error> {
+    let ids: [Uuid; 2] = ends.map(|(_, id): (&str, Uuid)| -> Uuid { id });
     sqlx::query_as(
         "SELECT id, deleted_at IS NOT NULL AS is_deleted, node_type FROM nodes \
          WHERE id = ANY($1) ORDER BY id FOR UPDATE",

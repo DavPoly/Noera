@@ -7,8 +7,8 @@ use super::edge_gateway;
 use super::edge_model::{ConnectionKey, Neighbor, NeighborRequest, Neighborhood, Note};
 use crate::common::errors::Error;
 use crate::common::transaction::commit_unless_cancelled;
-use crate::graph::node_ends::end_gateway::{self, LockedEnd};
-use crate::graph::node_ends::end_service::check_ends;
+use crate::graph::node_ends::node_end_gateway::{self, LockedEnd};
+use crate::graph::node_ends::node_end_service::check_ends;
 use crate::graph::node_gateway;
 use crate::graph::node_model::Node;
 
@@ -45,9 +45,9 @@ impl EdgeService {
         is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<Option<String>, Error> {
         let mut transaction: Transaction<Postgres> = self.pool.begin().await?;
-        let ids: [Uuid; 2] = [key.source_id, key.target_id];
-        let found: Vec<LockedEnd> = end_gateway::lock_ends(&mut transaction, ids).await?;
-        check_ends([("from", key.source_id), ("to", key.target_id)], &found)?;
+        let ends: [(&str, Uuid); 2] = key.ends();
+        let found: Vec<LockedEnd> = node_end_gateway::lock_ends(&mut transaction, ends).await?;
+        check_ends(ends, &found)?;
         edge_gateway::insert_relation(&mut transaction, &key.relation).await?;
         if note.is_none()
             && let Some(restored) = edge_gateway::restore_edge(&mut transaction, &key).await?
@@ -75,8 +75,7 @@ impl EdgeService {
         let mut transaction: Transaction<Postgres> = self.pool.begin().await?;
         // Without this, a concurrent `connect` could add a connection without the note
         // instead of restoring this one.
-        let ids: [Uuid; 2] = [key.source_id, key.target_id];
-        end_gateway::lock_ends(&mut transaction, ids).await?;
+        node_end_gateway::lock_ends(&mut transaction, key.ends()).await?;
         if !edge_gateway::delete_edge(&mut transaction, &key).await? {
             return Err(Error::NotConnected);
         }

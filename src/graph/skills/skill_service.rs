@@ -8,8 +8,8 @@ use super::skill_model::{LinkDetails, LinkKey};
 use crate::common::constants::SKILL_TYPE;
 use crate::common::errors::Error;
 use crate::common::transaction::commit_unless_cancelled;
-use crate::graph::node_ends::end_gateway::{self, LockedEnd};
-use crate::graph::node_ends::end_service::check_ends;
+use crate::graph::node_ends::node_end_gateway::{self, LockedEnd};
+use crate::graph::node_ends::node_end_service::check_ends;
 
 /// Operations on skill links. Nothing is saved when a change fails or is cancelled.
 #[derive(Clone)]
@@ -37,9 +37,8 @@ impl SkillService {
         is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<(), Error> {
         let mut transaction: Transaction<Postgres> = self.pool.begin().await?;
-        let ids: [Uuid; 2] = [key.skill_id, key.node_id];
-        let found: Vec<LockedEnd> = end_gateway::lock_ends(&mut transaction, ids).await?;
         let ends: [(&str, Uuid); 2] = [("skill_id", key.skill_id), ("node_id", key.node_id)];
+        let found: Vec<LockedEnd> = node_end_gateway::lock_ends(&mut transaction, ends).await?;
         check_ends(ends, &found)?;
         if found.iter().any(|node: &LockedEnd| -> bool {
             node.id == key.skill_id && node.node_type != SKILL_TYPE

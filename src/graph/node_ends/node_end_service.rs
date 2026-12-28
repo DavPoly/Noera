@@ -2,11 +2,15 @@
 
 use uuid::Uuid;
 
-use super::end_gateway::LockedEnd;
+use super::node_end_gateway::LockedEnd;
 use crate::common::errors::Error;
 
 /// Refuses a change unless both ends, each named by its input, were found and are not
 /// deleted.
+///
+/// # Errors
+///
+/// Returns [`Error::MissingEnd`] or [`Error::DeletedEnd`], naming the first end refused.
 pub fn check_ends(ends: [(&'static str, Uuid); 2], found: &[LockedEnd]) -> Result<(), Error> {
     for (end, id) in ends {
         match found
