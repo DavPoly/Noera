@@ -111,13 +111,7 @@ async fn every_tool_publishes_a_description_and_schemas(pool: PgPool) {
     destructive.sort_unstable();
     assert_eq!(
         destructive,
-        [
-            "delete_node",
-            "disconnect",
-            "link_skill",
-            "revert_node",
-            "update_node"
-        ]
+        ["delete_node", "disconnect", "revert_node", "update_node"]
     );
     assert!(
         tools.iter().all(|tool: &Tool| -> bool {

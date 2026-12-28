@@ -19,16 +19,8 @@ async fn skill_and_note(client: &Client) -> Value {
     json!({ "skill_id": skill_id, "node_id": node_id, "relation": "used" })
 }
 
-/// The one stored link: start, end, proof and whether it is removed.
-async fn stored(pool: &PgPool) -> (Option<String>, Option<String>, Option<String>, bool) {
-    sqlx::query_as("SELECT start_date, end_date, proof, deleted_at IS NOT NULL FROM skill_links")
-        .fetch_one(pool)
-        .await
-        .unwrap()
-}
-
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn linking_again_replaces_the_details_and_restores_the_link(pool: PgPool) {
+async fn second_link_is_refused_and_the_first_stays(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
     let key: Value = skill_and_note(&client).await;
     let mut first: Value = key.clone();
@@ -37,20 +29,20 @@ async fn linking_again_replaces_the_details_and_restores_the_link(pool: PgPool) 
     first["proof"] = json!(" shipped it ");
 
     let linked: Value = output(call(&client, "link_skill", first.clone()).await);
+    let message: String = error_text(&call(&client, "link_skill", key).await);
 
     first["proof"] = json!("shipped it");
     assert_eq!(linked, first);
-    sqlx::query("UPDATE skill_links SET deleted_at = now()")
-        .execute(&pool)
-        .await
-        .unwrap();
-    let mut second: Value = key.clone();
-    second["end"] = json!("2028-02-29");
-
-    output(call(&client, "link_skill", second).await);
-
-    let end: Option<String> = Some("2028-02-29".to_owned());
-    assert_eq!(stored(&pool).await, (None, end, None, false));
+    assert!(message.contains("already linked"), "{message}");
+    let stored: (String, String, String) =
+        sqlx::query_as("SELECT start_date, end_date, proof FROM skill_links")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        stored,
+        ("2027-03".into(), "2020".into(), "shipped it".into())
+    );
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
