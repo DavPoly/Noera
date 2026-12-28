@@ -82,7 +82,7 @@ impl McpToolServer {
     ) -> Result<Json<SavedSkillMapping>, String> {
         let (key, saved): (MappingKey, SavedSkillMapping) = parse_mapping("map_skill", input)?;
         self.skill_service
-            .map_skill(key, &saved.details, || -> bool {
+            .map(key, &saved.details, || -> bool {
                 cancellation.is_cancelled()
             })
             .await
