@@ -54,3 +54,29 @@ pub struct TodoList {
     /// How many to-dos match, including those left out.
     pub total: i64,
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    #[test]
+    fn stored_status_is_the_serde_name_of_every_variant() {
+        // The schema lists every name that serde accepts, so a new variant is covered.
+        let schema: Value = json!(schemars::schema_for!(TodoStatus));
+        let names: Vec<&str> = schema["oneOf"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|variant: &Value| -> Option<&str> { variant["const"].as_str() })
+            .collect();
+
+        assert_eq!(names.len(), 3, "{schema}");
+        for name in names {
+            let status: Option<TodoStatus> = serde_json::from_value(json!(name)).ok();
+
+            assert_eq!(status.map(TodoStatus::as_str), Some(name));
+        }
+    }
+}
