@@ -105,27 +105,27 @@ async fn type_with_fields_is_returned_and_listed_with_its_schema(pool: PgPool) {
         "properties": { "done": { "type": "boolean" } },
         "required": ["done"]
     });
-    let todo: Value = json!({ "name": "todo", "description": "Tasks", "fields": schema });
+    let chore: Value = json!({ "name": "chore", "description": "Tasks", "fields": schema });
 
-    let defined: Value = output(call(&client, "define_type", todo).await);
+    let defined: Value = output(call(&client, "define_type", chore).await);
 
     let types: Value = output(call(&client, "list_types_and_relations", json!({})).await);
     assert_eq!(defined["fields"], schema);
-    assert_eq!(listed_type(&types, "todo"), Some(&defined));
+    assert_eq!(listed_type(&types, "chore"), Some(&defined));
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn type_with_an_unusable_schema_is_refused_and_not_saved(pool: PgPool) {
     let client: Client = connect(pool).await;
-    let todo: Value = json!({
-        "name": "todo", "description": "Tasks", "fields": { "type": "string" }
+    let chore: Value = json!({
+        "name": "chore", "description": "Tasks", "fields": { "type": "string" }
     });
 
-    let message: String = error_text(&call(&client, "define_type", todo).await);
+    let message: String = error_text(&call(&client, "define_type", chore).await);
 
     let types: Value = output(call(&client, "list_types_and_relations", json!({})).await);
     assert!(message.contains("not a usable JSON Schema"), "{message}");
-    assert_eq!(listed_type(&types, "todo"), None);
+    assert_eq!(listed_type(&types, "chore"), None);
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]

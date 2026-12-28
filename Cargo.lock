@@ -2361,6 +2361,7 @@ name = "noera"
 version = "0.1.0"
 dependencies = [
  "candle-core",
+ "chrono",
  "fastembed",
  "hf-hub",
  "jsonschema",
@@ -2379,6 +2380,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "tracing-subscriber",
+ "url",
  "uuid",
 ]
 

@@ -46,6 +46,16 @@ async fn read(client: &Client, id: &Value) -> Value {
     output(call(client, "get_node", json!({ "id": id })).await)
 }
 
+/// The type with this name, as `list_types_and_relations` answers.
+fn type_named<'a>(listed: &'a Value, name: &str) -> &'a Value {
+    listed["types"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node_type: &&Value| -> bool { node_type["name"] == name })
+        .unwrap()
+}
+
 /// The number that a counting query gives.
 async fn count(pool: &PgPool, query: QueryScalar<'_, Postgres, i64, PgArguments>) -> i64 {
     query.fetch_one(pool).await.unwrap()
@@ -57,8 +67,8 @@ async fn schema_of_a_type_is_listed(pool: PgPool) {
 
     let listed: Value = output(call(&client, "list_types_and_relations", json!({})).await);
 
-    assert_eq!(listed["types"][0]["fields"], Value::Null);
-    assert_eq!(listed["types"][1]["fields"], task_schema());
+    assert_eq!(type_named(&listed, "note")["fields"], Value::Null);
+    assert_eq!(type_named(&listed, "task")["fields"], task_schema());
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
@@ -70,10 +80,8 @@ async fn unusable_schema_defines_no_type(pool: PgPool) {
     let message: String = error_text(&call(&client, "define_type", task).await);
 
     assert!(message.contains("JSON Schema"), "{message}");
-    assert_eq!(
-        count(&pool, sqlx::query_scalar("SELECT count(*) FROM node_types")).await,
-        1
-    );
+    let saved_sql: &str = "SELECT count(*) FROM node_types WHERE name = 'task'";
+    assert_eq!(count(&pool, sqlx::query_scalar(saved_sql)).await, 0);
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]

@@ -6,9 +6,10 @@ use tokio::task::JoinError;
 
 use super::field_constants::{
     FIELDS_FIELD, MAX_FIELDS_CHARS, MAX_PATTERN_BYTES, MAX_SCHEMA_DEPTH, NO_FIELDS_REASON,
-    NOT_AN_OBJECT_REASON, OBJECT_TYPE, REFERENCE_KEYWORDS, REFERENCE_REASON, TOO_DEEP_REASON,
-    TYPE_KEYWORD, UNCHECKED_REASON,
+    NOT_AN_OBJECT_REASON, OBJECT_TYPE, PARTIAL_DATE_FORMAT, REFERENCE_KEYWORDS, REFERENCE_REASON,
+    TOO_DEEP_REASON, TYPE_KEYWORD, UNCHECKED_REASON, WEB_URL_FORMAT,
 };
+use super::field_formats::{is_partial_date, is_web_url};
 use crate::common::errors::{Error, ValidationError};
 use crate::common::validation::check_text;
 
@@ -101,7 +102,8 @@ pub async fn run_schema_work<T: Send + 'static>(
         })
 }
 
-/// The validator of a schema, with patterns limited in engine and size.
+/// The validator of a schema, with every known `format` enforced and patterns limited in
+/// engine and size.
 fn compile(schema: &Value) -> Result<Validator, Error> {
     // The linear-time engine: a backtracking one can be made to run for very long.
     let patterns: PatternOptions<Regex> = PatternOptions::regex()
@@ -109,6 +111,9 @@ fn compile(schema: &Value) -> Result<Validator, Error> {
         .dfa_size_limit(MAX_PATTERN_BYTES);
     jsonschema::options()
         .with_pattern_options(patterns)
+        .with_format(PARTIAL_DATE_FORMAT, is_partial_date)
+        .with_format(WEB_URL_FORMAT, is_web_url)
+        .should_validate_formats(true)
         .build(schema)
         .map_err(|violation: SchemaViolation| -> Error { invalid_schema(&describe(&violation)) })
 }
@@ -367,6 +372,19 @@ mod tests {
         let message: String = refusal(check_against(Some(&task_schema()), &Map::new()));
 
         assert!(message.contains("done"), "{message}");
+    }
+
+    #[test]
+    fn standard_format_is_enforced_and_unknown_format_is_not() {
+        let schema: Value = json!({
+            "type": "object",
+            "properties": { "a": { "format": "email" }, "b": { "format": "made-up" } }
+        });
+        let bad_email: Map<String, Value> = object(json!({ "a": "nobody" }));
+        let unknown: Map<String, Value> = object(json!({ "b": "anything" }));
+
+        assert!(refusal(check_against(Some(&schema), &bad_email)).contains("email"));
+        assert!(check_against(Some(&schema), &unknown).is_ok());
     }
 
     #[test]
