@@ -9,7 +9,9 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use serde_json::{Value, json};
-use sqlx::PgPool;
+use sqlx::postgres::PgArguments;
+use sqlx::query::QueryScalar;
+use sqlx::{PgPool, Postgres};
 use support::mcp_client::{Client, call, connect, create_id, error_text, output};
 use support::{SwitchEmbedder, embed_with};
 
@@ -45,8 +47,8 @@ async fn read(client: &Client, id: &Value) -> Value {
 }
 
 /// The number that a counting query gives.
-async fn count(pool: &PgPool, sql: &'static str) -> i64 {
-    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+async fn count(pool: &PgPool, query: QueryScalar<'_, Postgres, i64, PgArguments>) -> i64 {
+    query.fetch_one(pool).await.unwrap()
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
@@ -68,7 +70,10 @@ async fn unusable_schema_defines_no_type(pool: PgPool) {
     let message: String = error_text(&call(&client, "define_type", task).await);
 
     assert!(message.contains("JSON Schema"), "{message}");
-    assert_eq!(count(&pool, "SELECT count(*) FROM node_types").await, 1);
+    assert_eq!(
+        count(&pool, sqlx::query_scalar("SELECT count(*) FROM node_types")).await,
+        1
+    );
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
@@ -86,14 +91,16 @@ async fn refused_fields_save_no_node(pool: PgPool) {
 
         assert!(message.contains(expected), "{message}");
     }
-    assert_eq!(count(&pool, "SELECT count(*) FROM nodes").await, 0);
+    assert_eq!(
+        count(&pool, sqlx::query_scalar("SELECT count(*) FROM nodes")).await,
+        0
+    );
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn fields_alone_are_replaced_and_the_chunks_are_kept(pool: PgPool) {
     let client: Client = connect_with_tasks(pool.clone()).await;
     let id: Value = create_task(&client).await;
-    let chunks: &str = "SELECT count(*) FROM chunks WHERE id = ANY($1)";
     let before: Vec<sqlx::types::Uuid> = sqlx::query_scalar("SELECT id FROM chunks")
         .fetch_all(&pool)
         .await
@@ -105,11 +112,12 @@ async fn fields_alone_are_replaced_and_the_chunks_are_kept(pool: PgPool) {
     let node: Value = read(&client, &id).await;
     assert_eq!(node["fields"], json!({ "done": true }));
     assert_eq!(node["body"], "Service");
-    let kept: i64 = sqlx::query_scalar(chunks)
-        .bind(&before)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let surviving_chunks_sql: &str = "SELECT count(*) FROM chunks WHERE id = ANY($1)";
+    let kept: i64 = count(
+        &pool,
+        sqlx::query_scalar(surviving_chunks_sql).bind(&before),
+    )
+    .await;
     assert_eq!(usize::try_from(kept).unwrap(), before.len());
 }
 
