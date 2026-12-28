@@ -89,6 +89,7 @@ pub async fn check_against_blocking(
     .unwrap_or_else(|_: JoinError| -> Result<(), Error> { Err(invalid_schema(UNCHECKED_REASON)) })
 }
 
+/// The validator of a schema, with patterns limited in engine and size.
 fn compile(schema: &Value) -> Result<Validator, Error> {
     // The linear-time engine: a backtracking one can be made to run for very long.
     let patterns: PatternOptions<Regex> = PatternOptions::regex()
@@ -100,6 +101,7 @@ fn compile(schema: &Value) -> Result<Validator, Error> {
         .map_err(|violation: SchemaViolation| -> Error { invalid_schema(&describe(&violation)) })
 }
 
+/// The refusal of a schema for this reason.
 fn invalid_schema(reason: &str) -> Error {
     Error::InvalidSchema {
         reason: reason.to_owned(),
@@ -117,6 +119,7 @@ fn describe(violation: &SchemaViolation) -> String {
     }
 }
 
+/// The length and NUL checks shared by fields and schemas.
 fn check_json(json: &Value) -> Result<(), ValidationError> {
     check_text(FIELDS_FIELD, &json.to_string(), MAX_FIELDS_CHARS)?;
     // The JSON text escapes a NUL, so the strings themselves are searched.
@@ -128,6 +131,7 @@ fn check_json(json: &Value) -> Result<(), ValidationError> {
     Ok(())
 }
 
+/// Whether any name or text in the value holds a NUL character.
 fn has_nul(json: &Value) -> bool {
     match json {
         Value::String(text) => text.contains('\0'),
@@ -141,6 +145,7 @@ fn has_nul(json: &Value) -> bool {
     }
 }
 
+/// Whether arrays and objects nest beyond `levels`, the value itself being level 1.
 fn is_deeper_than(json: &Value, levels: usize) -> bool {
     let children: Vec<&Value> = match json {
         Value::Array(items) => items.iter().collect(),
@@ -155,6 +160,7 @@ fn is_deeper_than(json: &Value, levels: usize) -> bool {
         .any(|child: &Value| -> bool { is_deeper_than(child, below) })
 }
 
+/// Whether any object in the schema has a reference keyword as a name.
 fn has_reference(schema: &Value) -> bool {
     match schema {
         Value::Array(items) => items.iter().any(has_reference),
