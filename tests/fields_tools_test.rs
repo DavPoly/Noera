@@ -146,6 +146,36 @@ async fn fields_left_out_of_an_edit_stay(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn text_and_fields_of_one_edit_are_saved_together_or_not_at_all(pool: PgPool) {
+    let client: Client = connect_with_tasks(pool).await;
+    let id: Value = create_task(&client).await;
+    let refused: Value = json!({
+        "id": id, "expected_revision": 1, "title": "Heater", "body": "Fixed",
+        "fields": { "done": "yes" }
+    });
+
+    let message: String = error_text(&call(&client, "update_node", refused).await);
+
+    assert!(message.contains("/done"), "{message}");
+    let node: Value = read(&client, &id).await;
+    assert_eq!(node["title"], "Boiler");
+    assert_eq!(node["body"], "Service");
+    assert_eq!(node["fields"], json!({ "done": false }));
+    assert_eq!(node["revision"], 1);
+    let edit: Value = json!({
+        "id": id, "expected_revision": 1, "title": "Heater", "body": "Fixed",
+        "fields": { "done": true }
+    });
+
+    output(call(&client, "update_node", edit).await);
+
+    let node: Value = read(&client, &id).await;
+    assert_eq!(node["title"], "Heater");
+    assert_eq!(node["body"], "Fixed");
+    assert_eq!(node["fields"], json!({ "done": true }));
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn refused_fields_change_nothing(pool: PgPool) {
     let client: Client = connect_with_tasks(pool).await;
     let task: Value = create_task(&client).await;
