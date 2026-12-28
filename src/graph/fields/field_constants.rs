@@ -16,6 +16,15 @@ pub const MAX_SCHEMA_DEPTH: usize = 8;
 /// Largest size in bytes of one compiled `pattern`, and of its matching cache.
 pub const MAX_PATTERN_BYTES: usize = 256 * 1024;
 
+/// Format of a year, a year and month, or a date that exists: YYYY, YYYY-MM or YYYY-MM-DD.
+pub const PARTIAL_DATE_FORMAT: &str = "partial-date";
+
+/// Format of the URL of a web page.
+pub const WEB_URL_FORMAT: &str = "web-url";
+
+/// Schemes that a [`WEB_URL_FORMAT`] value may have.
+pub const WEB_URL_SCHEMES: [&str; 2] = ["http", "https"];
+
 /// Keyword that names the type of a value.
 pub const TYPE_KEYWORD: &str = "type";
 
