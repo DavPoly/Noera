@@ -25,12 +25,11 @@ impl McpToolServer {
         let skill: Uuid = parse_end("link_skill", "skill_id", &link.skill_id)?;
         let node: Uuid = parse_end("link_skill", "node_id", &link.node_id)?;
         (link.skill_id, link.node_id) = (skill.to_string(), node.to_string());
-        let key: LinkKey = LinkKey::new(skill, node, link.relation)
-            .map_err(|error: ValidationError| -> String { report("link_skill", &error.into()) })?;
+        let refuse = |error: ValidationError| -> String { report("link_skill", &error.into()) };
+        let key: LinkKey = LinkKey::new(skill, node, link.relation).map_err(refuse)?;
         let details: LinkDetails =
-            LinkDetails::new(link.start.clone(), link.end.clone(), link.proof.as_deref()).map_err(
-                |error: ValidationError| -> String { report("link_skill", &error.into()) },
-            )?;
+            LinkDetails::new(link.start.clone(), link.end.clone(), link.proof.as_deref())
+                .map_err(refuse)?;
         self.skill_service
             .link(key, &details, || -> bool { cancellation.is_cancelled() })
             .await

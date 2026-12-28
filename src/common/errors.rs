@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use super::constants::SKILL_TYPE;
+
 /// Invalid or incomplete settings.
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
@@ -202,7 +204,10 @@ pub enum Error {
     )]
     NotConnected,
     /// The node to link as a skill has another type.
-    #[error("the `skill_id` node is not a skill; give a node of type `skill`")]
+    #[error(
+        "the `skill_id` node is not a skill; give a node of type `{}`",
+        SKILL_TYPE
+    )]
     NotASkill,
     /// The database rejected a request or could not be reached.
     #[error(

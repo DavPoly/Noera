@@ -1,4 +1,4 @@
--- How skills were used, learned or taught through other nodes. An unlinked one is kept.
+-- How skills were used, learned or taught through other nodes. Removing a link comes later.
 CREATE TABLE skill_links (
     id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     skill_id   uuid NOT NULL REFERENCES nodes (id),

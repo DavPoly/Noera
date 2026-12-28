@@ -3,9 +3,9 @@
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
-use super::skill_constants::SKILL_TYPE;
 use super::skill_gateway;
 use super::skill_model::{LinkDetails, LinkKey};
+use crate::common::constants::SKILL_TYPE;
 use crate::common::errors::Error;
 use crate::graph::node_ends::end_gateway::{self, LockedEnd};
 use crate::graph::node_ends::end_service::{check_ends, finish};
@@ -23,8 +23,7 @@ impl SkillService {
         Self { pool }
     }
 
-    /// Links a live skill to another live node, or replaces the details of that link,
-    /// bringing it back if it was removed.
+    /// Links a live skill to another live node, or replaces the details of that link.
     ///
     /// # Errors
     ///

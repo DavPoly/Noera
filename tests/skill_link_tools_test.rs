@@ -5,6 +5,7 @@
 
 mod support;
 
+use noera::graph::skills::skill_constants::MAX_PROOF_CHARS;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use support::mcp_client::{Client, call, connect, create_id, error_text, output};
@@ -57,6 +58,8 @@ async fn bad_link_is_refused(pool: PgPool) {
     let client: Client = connect(pool).await;
     let key: Value = skill_and_note(&client).await;
 
+    let too_long: String = format!("at most {MAX_PROOF_CHARS}");
+
     for (field, value, expected) in [
         ("skill_id", key["node_id"].clone(), "itself"),
         ("node_id", json!("not-an-id"), "`node_id` id"),
@@ -70,7 +73,7 @@ async fn bad_link_is_refused(pool: PgPool) {
         ("end", json!("2027\0"), "end must be a date"),
         ("proof", json!("  "), "blank"),
         ("proof", json!("a\0"), "NUL"),
-        ("proof", json!("é".repeat(501)), "at most 500"),
+        ("proof", json!("é".repeat(MAX_PROOF_CHARS + 1)), &too_long),
         ("extra", json!(1), "unknown field `extra`"),
     ] {
         let mut arguments: Value = key.clone();

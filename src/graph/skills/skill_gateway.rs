@@ -4,7 +4,7 @@ use sqlx::PgConnection;
 
 use super::skill_model::{LinkDetails, LinkKey};
 
-/// Saves a link, replacing the details of the same one and bringing it back if unlinked.
+/// Saves a link, or replaces the details of the same one.
 pub async fn upsert_link(
     connection: &mut PgConnection,
     key: LinkKey,
