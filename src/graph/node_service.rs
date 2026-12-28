@@ -111,6 +111,7 @@ impl NodeService {
     }
 
     /// The type with this name, or [`Error::UnknownNodeType`] naming those that exist.
+    /// All types are listed, not one looked up, so that the refusal can name them.
     async fn check_type(&self, node_type: &str) -> Result<NodeType, Error> {
         let mut known: Vec<NodeType> = type_gateway::list_types(&self.pool).await?;
         if let Some(position) = known

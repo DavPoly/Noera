@@ -86,7 +86,15 @@ impl VersionService {
             fields: current.fields,
         });
         let chunks: Option<Vec<Chunk>> = if has_new_text {
-            Some(self.prepare(&content, &mut is_cancelled).await?)
+            Some(
+                chunk_service::prepare_chunks(
+                    &self.embedder,
+                    &content.title,
+                    &content.body,
+                    &mut is_cancelled,
+                )
+                .await?,
+            )
         } else {
             None
         };
@@ -118,7 +126,13 @@ impl VersionService {
             body: earlier.body,
             fields: earlier.fields,
         };
-        let chunks: Vec<Chunk> = self.prepare(&content, &mut is_cancelled).await?;
+        let chunks: Vec<Chunk> = chunk_service::prepare_chunks(
+            &self.embedder,
+            &content.title,
+            &content.body,
+            &mut is_cancelled,
+        )
+        .await?;
         let change: Change = Change::Rewrite {
             content,
             chunks: Some(chunks),
@@ -190,16 +204,6 @@ impl VersionService {
             .ok_or(Error::NodeNotFound)?;
         check_state(&node, target.expected_revision, RequiredState::Live)?;
         Ok(node)
-    }
-
-    /// The checked chunks of new text.
-    async fn prepare(
-        &self,
-        content: &Content,
-        is_cancelled: &mut (impl Fn() -> bool + Send),
-    ) -> Result<Vec<Chunk>, Error> {
-        chunk_service::prepare_chunks(&self.embedder, &content.title, &content.body, is_cancelled)
-            .await
     }
 
     /// Applies a change in one transaction. The state is checked under a row lock, so a
