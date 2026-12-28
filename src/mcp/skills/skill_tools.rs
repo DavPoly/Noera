@@ -82,7 +82,7 @@ impl McpToolServer {
     ) -> Result<Json<SavedSkillMapping>, String> {
         let (key, saved): (MappingKey, SavedSkillMapping) = parse_mapping("map_skill", input)?;
         self.skill_service
-            .map(key, &saved.details, || -> bool {
+            .map_skill(key, &saved.details, || -> bool {
                 cancellation.is_cancelled()
             })
             .await
@@ -111,7 +111,11 @@ impl McpToolServer {
             .await
             .map_err(|error: Error| -> String { report("update_skill_mapping", &error) })?;
         let mapping: &SkillMappingKey = &saved.mapping;
-        tracing::info!(skill_id = %mapping.skill_id, node_id = %mapping.node_id, "mapping updated");
+        tracing::info!(
+            skill_id = %mapping.skill_id,
+            node_id = %mapping.node_id,
+            "skill mapping updated"
+        );
         Ok(Json(UpdatedSkillMapping { saved, replaced }))
     }
 
@@ -149,7 +153,11 @@ impl McpToolServer {
             .restore(key, || -> bool { cancellation.is_cancelled() })
             .await
             .map_err(|error: Error| -> String { report("restore_skill_mapping", &error) })?;
-        tracing::info!(skill_id = %mapping.skill_id, node_id = %mapping.node_id, "restored");
+        tracing::info!(
+            skill_id = %mapping.skill_id,
+            node_id = %mapping.node_id,
+            "skill mapping restored"
+        );
         Ok(Json(SavedSkillMapping { mapping, details }))
     }
 }

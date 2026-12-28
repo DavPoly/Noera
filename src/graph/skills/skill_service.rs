@@ -32,7 +32,7 @@ impl SkillService {
     ///
     /// Returns [`Error::MissingEnd`], [`Error::DeletedEnd`], [`Error::NotASkill`],
     /// [`Error::AlreadyMapped`], [`Error::Cancelled`] or [`Error::Database`].
-    pub async fn map(
+    pub async fn map_skill(
         &self,
         key: MappingKey,
         details: &MappingDetails,
