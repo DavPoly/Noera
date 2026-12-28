@@ -1,4 +1,4 @@
-//! Links that say how a skill was used, learned or taught.
+//! Mappings that say how a skill was used, learned or taught.
 
 pub mod skill_constants;
 mod skill_gateway;

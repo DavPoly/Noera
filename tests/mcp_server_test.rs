@@ -82,19 +82,19 @@ async fn every_tool_publishes_a_description_and_schemas(pool: PgPool) {
             "disconnect",
             "get_history",
             "get_node",
-            "link_skill",
             "list_nodes",
             "list_skills",
             "list_todos",
             "list_types_and_relations",
+            "map_skill",
             "neighbors",
             "restore_node",
-            "restore_skill_link",
+            "restore_skill_mapping",
             "revert_node",
             "search",
-            "unlink_skill",
+            "unmap_skill",
             "update_node",
-            "update_skill_link"
+            "update_skill_mapping"
         ]
     );
     let mut destructive: Vec<&str> = tools
@@ -119,9 +119,9 @@ async fn every_tool_publishes_a_description_and_schemas(pool: PgPool) {
             "delete_node",
             "disconnect",
             "revert_node",
-            "unlink_skill",
+            "unmap_skill",
             "update_node",
-            "update_skill_link"
+            "update_skill_mapping"
         ]
     );
     assert!(

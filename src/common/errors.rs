@@ -203,30 +203,30 @@ pub enum Error {
          `list_types_and_relations` lists the names"
     )]
     NotConnected,
-    /// The node to link as a skill has another type.
+    /// The node to map as a skill has another type.
     #[error(
         "the `skill_id` node is not a skill; give a node of type `{}`",
         SKILL_TYPE
     )]
     NotASkill,
-    /// The skill is already linked to the node by this relation.
+    /// The skill is already mapped to the node by this relation.
     #[error(
-        "the skill is already linked to the node this way; nothing was changed; to change the \
-         details, use `update_skill_link`"
+        "the skill is already mapped to the node this way; nothing was changed; to change the \
+         details, use `update_skill_mapping`"
     )]
-    AlreadyLinked,
-    /// There is no such link to change or remove.
+    AlreadyMapped,
+    /// There is no such mapping to change or remove.
     #[error(
-        "the skill is not linked to the node this way; nothing was changed; check the ids and \
-         `relation`; `link_skill` links them"
+        "the skill is not mapped to the node this way; nothing was changed; check the ids and \
+         `relation`; `map_skill` maps them"
     )]
-    NotLinked,
-    /// There is no removed link to bring back.
+    NotMapped,
+    /// There is no removed mapping to bring back.
     #[error(
-        "there is no removed link to restore; nothing was changed; check the ids and \
-         `relation`; `link_skill` links them"
+        "there is no removed mapping to restore; nothing was changed; check the ids and \
+         `relation`; `map_skill` maps them"
     )]
-    NoRemovedLink,
+    NoRemovedMapping,
     /// The database rejected a request or could not be reached.
     #[error(
         "database error ({}); check that Postgres is running and `noera setup` has been run",

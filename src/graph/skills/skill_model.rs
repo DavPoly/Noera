@@ -1,4 +1,4 @@
-//! Shapes of skill links and the validation of new ones.
+//! Shapes of skill mappings and the validation of new ones.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -23,15 +23,15 @@ pub enum SkillRelation {
     Taught,
 }
 
-/// What tells one link from another.
+/// What tells one mapping from another.
 #[derive(Debug, Clone, Copy)]
-pub struct LinkKey {
+pub struct MappingKey {
     pub(super) skill_id: Uuid,
     pub(super) node_id: Uuid,
     pub(super) relation: SkillRelation,
 }
 
-impl LinkKey {
+impl MappingKey {
     /// Checks that the skill and the node differ.
     ///
     /// # Errors
@@ -58,9 +58,9 @@ impl LinkKey {
     }
 }
 
-/// When a link held and what shows it, checked.
+/// When a mapping held and what shows it, checked.
 #[derive(Debug, Clone, Serialize, JsonSchema, sqlx::FromRow)]
-pub struct LinkDetails {
+pub struct MappingDetails {
     /// When it began.
     #[sqlx(rename = "start_date")]
     pub(super) start: Option<String>,
@@ -71,7 +71,7 @@ pub struct LinkDetails {
     pub(super) proof: Option<String>,
 }
 
-impl LinkDetails {
+impl MappingDetails {
     /// Checks the dates, and trims and checks the proof. The end may precede the start.
     ///
     /// # Errors
@@ -137,9 +137,9 @@ impl SkillKind {
     }
 }
 
-/// A link as listed under its skill.
+/// A mapping as listed under its skill.
 #[derive(Debug, Serialize, JsonSchema, sqlx::FromRow)]
-pub struct ListedLink {
+pub struct ListedMapping {
     /// The node the skill relates to.
     pub node_id: String,
     /// Kind of that node.
@@ -152,10 +152,10 @@ pub struct ListedLink {
     /// When it held and what shows it.
     #[serde(flatten)]
     #[sqlx(flatten)]
-    pub details: LinkDetails,
+    pub details: MappingDetails,
 }
 
-/// A skill and its links.
+/// A skill and its mappings.
 #[derive(Debug, Serialize, JsonSchema, sqlx::FromRow)]
 pub struct ListedSkill {
     /// Identifier of the node.
@@ -167,12 +167,12 @@ pub struct ListedSkill {
     /// From 1, a beginner, to 5, an expert.
     // Any JSON: a `skill` type that the user defined keeps its own schema.
     pub level: Option<Value>,
-    /// Links to live nodes, the latest first, up to the cap.
+    /// Mappings to live nodes, the latest first, up to the cap.
     #[sqlx(skip)]
-    pub links: Vec<ListedLink>,
-    /// How many links there are, including those left out.
+    pub mappings: Vec<ListedMapping>,
+    /// How many mappings there are, including those left out.
     #[sqlx(skip)]
-    pub total_links: i64,
+    pub total_mappings: i64,
 }
 
 /// One page of skills.

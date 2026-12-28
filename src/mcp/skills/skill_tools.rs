@@ -1,4 +1,4 @@
-//! The tools that list skills, and link, unlink, restore and change their links.
+//! The tools that list skills, and map, unmap, restore and change their mappings.
 
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::{tool, tool_router};
@@ -6,14 +6,14 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::skill_constants::{
-    LINK_SKILL_DESCRIPTION, LIST_SKILLS_DESCRIPTION, RESTORE_SKILL_LINK_DESCRIPTION,
-    UNLINK_SKILL_DESCRIPTION, UPDATE_SKILL_LINK_DESCRIPTION,
+    LIST_SKILLS_DESCRIPTION, MAP_SKILL_DESCRIPTION, RESTORE_SKILL_MAPPING_DESCRIPTION,
+    UNMAP_SKILL_DESCRIPTION, UPDATE_SKILL_MAPPING_DESCRIPTION,
 };
 use super::skill_model::{
-    ListSkillsInput, SavedSkillLink, SkillLink, SkillLinkKey, UpdatedSkillLink,
+    ListSkillsInput, SavedSkillMapping, SkillMapping, SkillMappingKey, UpdatedSkillMapping,
 };
 use crate::common::errors::{Error, ValidationError};
-use crate::graph::skills::skill_model::{LinkDetails, LinkKey, SkillList};
+use crate::graph::skills::skill_model::{MappingDetails, MappingKey, SkillList};
 use crate::mcp::mcp_tool_server::{McpToolServer, parse_end, parse_id, report};
 
 /// Reports an input of this tool that broke a rule.
@@ -22,11 +22,14 @@ fn invalid(tool: &'static str) -> impl Fn(ValidationError) -> String {
 }
 
 /// The checked key of a call, and how it is answered: with the ids in their standard form.
-fn parse_key(tool: &'static str, input: &SkillLinkKey) -> Result<(LinkKey, SkillLinkKey), String> {
+fn parse_key(
+    tool: &'static str,
+    input: &SkillMappingKey,
+) -> Result<(MappingKey, SkillMappingKey), String> {
     let skill: Uuid = parse_end(tool, "skill_id", &input.skill_id)?;
     let node: Uuid = parse_end(tool, "node_id", &input.node_id)?;
-    let key: LinkKey = LinkKey::new(skill, node, input.relation).map_err(invalid(tool))?;
-    let answer: SkillLinkKey = SkillLinkKey {
+    let key: MappingKey = MappingKey::new(skill, node, input.relation).map_err(invalid(tool))?;
+    let answer: SkillMappingKey = SkillMappingKey {
         skill_id: skill.to_string(),
         node_id: node.to_string(),
         relation: input.relation,
@@ -34,12 +37,16 @@ fn parse_key(tool: &'static str, input: &SkillLinkKey) -> Result<(LinkKey, Skill
     Ok((key, answer))
 }
 
-/// The checked key of a call that saves a link, and the link as it will be saved.
-fn parse_link(tool: &'static str, input: SkillLink) -> Result<(LinkKey, SavedSkillLink), String> {
-    let (key, link): (LinkKey, SkillLinkKey) = parse_key(tool, &input.key)?;
-    let details: LinkDetails =
-        LinkDetails::new(input.start, input.end, input.proof.as_deref()).map_err(invalid(tool))?;
-    Ok((key, SavedSkillLink { link, details }))
+/// The checked key of a call that saves a mapping, and the mapping as it will be saved.
+fn parse_mapping(
+    tool: &'static str,
+    input: SkillMapping,
+) -> Result<(MappingKey, SavedSkillMapping), String> {
+    let (key, mapping): (MappingKey, SkillMappingKey) = parse_key(tool, &input.key)?;
+    let details: MappingDetails =
+        MappingDetails::new(input.start, input.end, input.proof.as_deref())
+            .map_err(invalid(tool))?;
+    Ok((key, SavedSkillMapping { mapping, details }))
 }
 
 #[tool_router(router = skill_router, vis = "pub(in crate::mcp)")]
@@ -65,82 +72,84 @@ impl McpToolServer {
     }
 
     #[tool(
-        description = LINK_SKILL_DESCRIPTION,
+        description = MAP_SKILL_DESCRIPTION,
         annotations(read_only_hint = false, destructive_hint = false, open_world_hint = false)
     )]
-    async fn link_skill(
+    async fn map_skill(
         &self,
-        Parameters(input): Parameters<SkillLink>,
+        Parameters(input): Parameters<SkillMapping>,
         cancellation: CancellationToken,
-    ) -> Result<Json<SavedSkillLink>, String> {
-        let (key, saved): (LinkKey, SavedSkillLink) = parse_link("link_skill", input)?;
+    ) -> Result<Json<SavedSkillMapping>, String> {
+        let (key, saved): (MappingKey, SavedSkillMapping) = parse_mapping("map_skill", input)?;
         self.skill_service
-            .link(key, &saved.details, || -> bool {
+            .map(key, &saved.details, || -> bool {
                 cancellation.is_cancelled()
             })
             .await
-            .map_err(|error: Error| -> String { report("link_skill", &error) })?;
-        let link: &SkillLinkKey = &saved.link;
-        tracing::info!(skill_id = %link.skill_id, node_id = %link.node_id, "skill linked");
+            .map_err(|error: Error| -> String { report("map_skill", &error) })?;
+        let mapping: &SkillMappingKey = &saved.mapping;
+        tracing::info!(skill_id = %mapping.skill_id, node_id = %mapping.node_id, "skill mapped");
         Ok(Json(saved))
     }
 
     #[tool(
-        description = UPDATE_SKILL_LINK_DESCRIPTION,
+        description = UPDATE_SKILL_MAPPING_DESCRIPTION,
         annotations(read_only_hint = false, destructive_hint = true, open_world_hint = false)
     )]
-    async fn update_skill_link(
+    async fn update_skill_mapping(
         &self,
-        Parameters(input): Parameters<SkillLink>,
+        Parameters(input): Parameters<SkillMapping>,
         cancellation: CancellationToken,
-    ) -> Result<Json<UpdatedSkillLink>, String> {
-        let (key, saved): (LinkKey, SavedSkillLink) = parse_link("update_skill_link", input)?;
-        let replaced: LinkDetails = self
+    ) -> Result<Json<UpdatedSkillMapping>, String> {
+        let (key, saved): (MappingKey, SavedSkillMapping) =
+            parse_mapping("update_skill_mapping", input)?;
+        let replaced: MappingDetails = self
             .skill_service
             .update(key, &saved.details, || -> bool {
                 cancellation.is_cancelled()
             })
             .await
-            .map_err(|error: Error| -> String { report("update_skill_link", &error) })?;
-        let link: &SkillLinkKey = &saved.link;
-        tracing::info!(skill_id = %link.skill_id, node_id = %link.node_id, "skill link updated");
-        Ok(Json(UpdatedSkillLink { saved, replaced }))
+            .map_err(|error: Error| -> String { report("update_skill_mapping", &error) })?;
+        let mapping: &SkillMappingKey = &saved.mapping;
+        tracing::info!(skill_id = %mapping.skill_id, node_id = %mapping.node_id, "mapping updated");
+        Ok(Json(UpdatedSkillMapping { saved, replaced }))
     }
 
     #[tool(
-        description = UNLINK_SKILL_DESCRIPTION,
+        description = UNMAP_SKILL_DESCRIPTION,
         annotations(read_only_hint = false, destructive_hint = true, open_world_hint = false)
     )]
-    async fn unlink_skill(
+    async fn unmap_skill(
         &self,
-        Parameters(input): Parameters<SkillLinkKey>,
+        Parameters(input): Parameters<SkillMappingKey>,
         cancellation: CancellationToken,
-    ) -> Result<Json<SkillLinkKey>, String> {
-        let (key, link): (LinkKey, SkillLinkKey) = parse_key("unlink_skill", &input)?;
+    ) -> Result<Json<SkillMappingKey>, String> {
+        let (key, mapping): (MappingKey, SkillMappingKey) = parse_key("unmap_skill", &input)?;
         self.skill_service
-            .unlink(key, || -> bool { cancellation.is_cancelled() })
+            .unmap(key, || -> bool { cancellation.is_cancelled() })
             .await
-            .map_err(|error: Error| -> String { report("unlink_skill", &error) })?;
-        tracing::info!(skill_id = %link.skill_id, node_id = %link.node_id, "skill unlinked");
-        Ok(Json(link))
+            .map_err(|error: Error| -> String { report("unmap_skill", &error) })?;
+        tracing::info!(skill_id = %mapping.skill_id, node_id = %mapping.node_id, "skill unmapped");
+        Ok(Json(mapping))
     }
 
     #[tool(
-        description = RESTORE_SKILL_LINK_DESCRIPTION,
+        description = RESTORE_SKILL_MAPPING_DESCRIPTION,
         annotations(read_only_hint = false, destructive_hint = false, open_world_hint = false)
     )]
-    async fn restore_skill_link(
+    async fn restore_skill_mapping(
         &self,
-        Parameters(input): Parameters<SkillLinkKey>,
+        Parameters(input): Parameters<SkillMappingKey>,
         cancellation: CancellationToken,
-    ) -> Result<Json<SavedSkillLink>, String> {
-        let (key, link): (LinkKey, SkillLinkKey) = parse_key("restore_skill_link", &input)?;
-        let details: LinkDetails = self
+    ) -> Result<Json<SavedSkillMapping>, String> {
+        let (key, mapping): (MappingKey, SkillMappingKey) =
+            parse_key("restore_skill_mapping", &input)?;
+        let details: MappingDetails = self
             .skill_service
             .restore(key, || -> bool { cancellation.is_cancelled() })
             .await
-            .map_err(|error: Error| -> String { report("restore_skill_link", &error) })?;
-        tracing::info!(skill_id = %link.skill_id, node_id = %link.node_id, "skill link restored");
-        Ok(Json(SavedSkillLink { link, details }))
+            .map_err(|error: Error| -> String { report("restore_skill_mapping", &error) })?;
+        tracing::info!(skill_id = %mapping.skill_id, node_id = %mapping.node_id, "restored");
+        Ok(Json(SavedSkillMapping { mapping, details }))
     }
 }
