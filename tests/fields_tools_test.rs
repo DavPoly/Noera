@@ -13,6 +13,7 @@ use sqlx::PgPool;
 use support::mcp_client::{Client, call, connect, create_id, error_text, output};
 use support::{SwitchEmbedder, embed_with};
 
+/// The schema of a task: a required `done` flag and nothing else.
 fn task_schema() -> Value {
     json!({
         "type": "object",
@@ -38,10 +39,12 @@ async fn create_task(client: &Client) -> Value {
     output(call(client, "create_node", task).await)["id"].clone()
 }
 
+/// The whole node, as `get_node` answers.
 async fn read(client: &Client, id: &Value) -> Value {
     output(call(client, "get_node", json!({ "id": id })).await)
 }
 
+/// The number that a counting query gives.
 async fn count(pool: &PgPool, sql: &'static str) -> i64 {
     sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
 }

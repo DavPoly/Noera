@@ -41,8 +41,8 @@ impl NodeService {
     /// # Errors
     ///
     /// Returns [`Error::UnknownNodeType`], [`Error::InvalidFields`],
-    /// [`Error::TooManyChunks`], [`Error::Embedding`], [`Error::Cancelled`] or
-    /// [`Error::Database`].
+    /// [`Error::InvalidSchema`], [`Error::TooManyChunks`], [`Error::Embedding`],
+    /// [`Error::Cancelled`] or [`Error::Database`].
     pub async fn create(
         &self,
         node: NewNode,
@@ -110,6 +110,7 @@ impl NodeService {
         Ok(NodeList { nodes, total })
     }
 
+    /// The type with this name, or [`Error::UnknownNodeType`] naming those that exist.
     async fn check_type(&self, node_type: &str) -> Result<NodeType, Error> {
         let mut known: Vec<NodeType> = type_gateway::list_types(&self.pool).await?;
         if let Some(position) = known

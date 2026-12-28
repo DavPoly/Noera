@@ -63,8 +63,8 @@ impl VersionService {
     /// # Errors
     ///
     /// Returns [`Error::NodeNotFound`], [`Error::RevisionConflict`],
-    /// [`Error::NodeDeleted`], [`Error::InvalidFields`], [`Error::Embedding`],
-    /// [`Error::Cancelled`] or [`Error::Database`].
+    /// [`Error::NodeDeleted`], [`Error::InvalidFields`], [`Error::InvalidSchema`],
+    /// [`Error::Embedding`], [`Error::Cancelled`] or [`Error::Database`].
     pub async fn update(
         &self,
         target: Target,

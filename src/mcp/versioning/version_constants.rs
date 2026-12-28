@@ -43,7 +43,7 @@ first) or does not exist, has no such earlier revision, or the database is unrea
 
 /// Description of `get_history`.
 pub const GET_HISTORY_DESCRIPTION: &str = "See the earlier versions of a node, deleted or not. \
-Input: `id` and optionally `revision`, to also read the body of that version. Returns \
+Input: `id` and optionally `revision`, to also read the body and `fields` of that version. Returns \
 `current_revision` and `versions`, newest first, at most 100, the current one included, each with \
 `revision`, `title`, `updated_at` (RFC 3339, UTC) and `deleted`. With `revision` it also returns \
 `version`, the same with `body` and `fields`; otherwise `version` is null. Changes nothing. Fails \
