@@ -89,7 +89,7 @@ pub enum ValidationError {
     #[error("a node cannot be connected to itself; give two different nodes")]
     SelfConnection,
     /// A change that names no new value.
-    #[error("nothing to change; give `title`, `body` or `fields`")]
+    #[error("nothing to change; give `title`, `body` or both")]
     NothingToChange,
     /// A number is outside its range.
     #[error("{field} must be between {min} and {max}")]

@@ -15,18 +15,6 @@ pub async fn list_types(pool: &PgPool) -> Result<Vec<NodeType>, sqlx::Error> {
         .await
 }
 
-/// The type with this name.
-///
-/// # Errors
-///
-/// Returns an error when the query fails.
-pub async fn find_type(pool: &PgPool, name: &str) -> Result<Option<NodeType>, sqlx::Error> {
-    sqlx::query_as("SELECT name, description, field_schema FROM node_types WHERE name = $1")
-        .bind(name)
-        .fetch_optional(pool)
-        .await
-}
-
 /// Inserts a type unless its name is taken, and says whether it did.
 ///
 /// # Errors

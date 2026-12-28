@@ -103,9 +103,10 @@ async fn chunks_of_result_notes_come_before_linked_ones_up_to_the_cap(pool: PgPo
 
     let found: Vec<(String, String, String)> = related(&client).await;
 
-    let own = ["B", "C", "D"].map(|h: &str| -> (String, String, String) {
-        chunk("Boiler", &long_section(h), "same_note")
-    });
+    let own: [(String, String, String); 3] =
+        ["B", "C", "D"].map(|h: &str| -> (String, String, String) {
+            chunk("Boiler", &long_section(h), "same_note")
+        });
     let others = headings.iter().map(|h: &&str| -> (String, String, String) {
         chunk("Linked", &long_section(h), "linked_note")
     });
