@@ -74,13 +74,9 @@ impl VersionService {
         if let Some(fields) = edit.fields() {
             let node_type: Option<NodeType> =
                 type_gateway::find_type(&self.pool, &current.node_type).await?;
-            let schema: Option<&Value> =
-                node_type
-                    .as_ref()
-                    .and_then(|node_type: &NodeType| -> Option<&Value> {
-                        node_type.field_schema.as_ref()
-                    });
-            field_validation::check_against(schema, fields)?;
+            let schema: Option<Value> = node_type
+                .and_then(|node_type: NodeType| -> Option<Value> { node_type.field_schema });
+            field_validation::check_against_blocking(schema, fields.clone()).await?;
         }
         let has_new_text: bool = edit.gives_text();
         let content: Content = edit.apply(Content {

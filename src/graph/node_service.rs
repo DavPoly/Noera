@@ -49,7 +49,8 @@ impl NodeService {
         mut is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<Node, Error> {
         let node_type: NodeType = self.check_type(node.node_type()).await?;
-        field_validation::check_against(node_type.field_schema.as_ref(), node.fields())?;
+        field_validation::check_against_blocking(node_type.field_schema, node.fields().clone())
+            .await?;
         let chunks: Vec<Chunk> = chunk_service::prepare_chunks(
             &self.embedder,
             node.title(),

@@ -2,11 +2,12 @@
 
 use jsonschema::{PatternOptions, Regex, ValidationError as SchemaViolation, Validator};
 use serde_json::{Map, Value};
+use tokio::task::JoinError;
 
 use super::field_constants::{
     FIELDS_FIELD, MAX_FIELDS_CHARS, MAX_PATTERN_BYTES, MAX_SCHEMA_DEPTH, NO_FIELDS_REASON,
     NOT_AN_OBJECT_REASON, OBJECT_TYPE, REFERENCE_KEYWORDS, REFERENCE_REASON, TOO_DEEP_REASON,
-    TYPE_KEYWORD,
+    TYPE_KEYWORD, UNCHECKED_REASON,
 };
 use crate::common::errors::{Error, ValidationError};
 use crate::common::validation::check_text;
@@ -68,6 +69,24 @@ pub fn check_against(schema: Option<&Value>, fields: &Map<String, Value>) -> Res
                 reason: describe(&violation),
             }
         })
+}
+
+/// [`check_against`] on a thread meant for blocking work, as compiling a schema takes
+/// processor time.
+///
+/// # Errors
+///
+/// Returns what [`check_against`] returns, or [`Error::InvalidSchema`] when the thread
+/// panics or the runtime cancels it.
+pub async fn check_against_blocking(
+    schema: Option<Value>,
+    fields: Map<String, Value>,
+) -> Result<(), Error> {
+    tokio::task::spawn_blocking(move || -> Result<(), Error> {
+        check_against(schema.as_ref(), &fields)
+    })
+    .await
+    .unwrap_or_else(|_: JoinError| -> Result<(), Error> { Err(invalid_schema(UNCHECKED_REASON)) })
 }
 
 fn compile(schema: &Value) -> Result<Validator, Error> {
