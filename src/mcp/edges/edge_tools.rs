@@ -15,7 +15,11 @@ use crate::graph::edges::edge_model::{ConnectionKey, NeighborRequest, Neighborho
 use crate::mcp::mcp_tool_server::{McpToolServer, parse_id, parse_uuid, report};
 
 /// The id of one end. Text that is not a UUID cannot belong to any node.
-fn parse_end(tool: &'static str, end: &'static str, id: &str) -> Result<Uuid, String> {
+pub(in crate::mcp) fn parse_end(
+    tool: &'static str,
+    end: &'static str,
+    id: &str,
+) -> Result<Uuid, String> {
     parse_uuid(tool, id, &Error::MissingEnd { end })
 }
 

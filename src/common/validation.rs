@@ -43,3 +43,22 @@ pub fn check_text(field: &'static str, text: &str, max: usize) -> Result<(), Val
     }
     Ok(())
 }
+
+/// Trims a text, then checks that something is left and that [`check_text`] accepts it.
+///
+/// # Errors
+///
+/// Returns [`ValidationError`] when the trimmed text is blank, too long or holds a NUL
+/// character.
+pub fn check_trimmed(
+    field: &'static str,
+    text: &str,
+    max: usize,
+) -> Result<String, ValidationError> {
+    let text: &str = text.trim();
+    if text.is_empty() {
+        return Err(ValidationError::Blank { field });
+    }
+    check_text(field, text, max)?;
+    Ok(text.to_owned())
+}

@@ -6,7 +6,7 @@ use url::Url;
 use super::field_constants::WEB_URL_SCHEMES;
 
 /// Whether the text is YYYY, YYYY-MM or YYYY-MM-DD and names a time in the calendar.
-pub(super) fn is_partial_date(text: &str) -> bool {
+pub(in crate::graph) fn is_partial_date(text: &str) -> bool {
     let parts: Vec<&str> = text.split('-').collect();
     // A part that is left out stands for the first month or day.
     let (year, month, day): (&str, &str, &str) = match parts[..] {

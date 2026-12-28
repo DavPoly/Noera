@@ -6,17 +6,20 @@ use uuid::Uuid;
 use super::edge_constants::MAX_NEIGHBORS;
 use super::edge_model::{ConnectionKey, Neighbor, NeighborRequest, Note, RestoredEdge};
 
+/// A locked node: its id, whether it is deleted and its type.
+pub type LockedEnd = (Uuid, bool, String);
+
 /// Locks both ends against changes until the transaction ends, in id order so that two
-/// calls cannot block each other. Returns each node found and whether it is deleted.
+/// calls cannot block each other. Returns each node found.
 pub async fn lock_ends(
     connection: &mut PgConnection,
-    key: &ConnectionKey,
-) -> Result<Vec<(Uuid, bool)>, sqlx::Error> {
+    ids: [Uuid; 2],
+) -> Result<Vec<LockedEnd>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT id, deleted_at IS NOT NULL FROM nodes WHERE id IN ($1, $2) ORDER BY id FOR UPDATE",
+        "SELECT id, deleted_at IS NOT NULL, node_type FROM nodes WHERE id = ANY($1) \
+         ORDER BY id FOR UPDATE",
     )
-    .bind(key.source_id)
-    .bind(key.target_id)
+    .bind(ids.as_slice())
     .fetch_all(connection)
     .await
 }
