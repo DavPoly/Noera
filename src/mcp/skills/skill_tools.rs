@@ -40,16 +40,13 @@ fn parse_link(
     let (key, skill_id, node_id): (LinkKey, String, String) =
         parse_key(tool, &link.skill_id, &link.node_id, link.relation)?;
     let details: LinkDetails =
-        LinkDetails::new(link.start, link.end, link.proof.as_deref()).map_err(invalid(tool))?;
-    let (start, end, proof): (Option<String>, Option<String>, Option<String>) =
-        details.clone().into_parts();
+        LinkDetails::new(link.start.clone(), link.end.clone(), link.proof.as_deref())
+            .map_err(invalid(tool))?;
     let answer: SkillLink = SkillLink {
         skill_id,
         node_id,
-        relation: link.relation,
-        start,
-        end,
-        proof,
+        proof: details.proof().map(str::to_owned),
+        ..link
     };
     Ok((key, details, answer))
 }
@@ -65,15 +62,13 @@ impl McpToolServer {
         Parameters(input): Parameters<SkillLink>,
         cancellation: CancellationToken,
     ) -> Result<Json<SkillLink>, String> {
-        let (key, details, mut link): (LinkKey, LinkDetails, SkillLink) =
+        let (key, details, link): (LinkKey, LinkDetails, SkillLink) =
             parse_link("link_skill", input)?;
-        let saved: LinkDetails = self
-            .skill_service
-            .link(key, details, || -> bool { cancellation.is_cancelled() })
+        self.skill_service
+            .link(key, &details, || -> bool { cancellation.is_cancelled() })
             .await
             .map_err(|error: Error| -> String { report("link_skill", &error) })?;
         tracing::info!(skill_id = %link.skill_id, node_id = %link.node_id, "skill linked");
-        (link.start, link.end, link.proof) = saved.into_parts();
         Ok(Json(link))
     }
 

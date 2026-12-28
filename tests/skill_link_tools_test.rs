@@ -76,26 +76,20 @@ async fn update_replaces_the_details_and_keeps_the_old_row(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn unlinked_link_comes_back_only_without_new_details(pool: PgPool) {
+async fn linking_after_unlink_saves_only_what_is_given(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
     let key: Value = skill_and_note(&client).await;
     let mut detailed: Value = key.clone();
     detailed["proof"] = json!("old");
     output(call(&client, "link_skill", detailed).await);
 
-    assert_eq!(
-        output(call(&client, "unlink_skill", key.clone()).await),
-        key
-    );
+    let removed: Value = output(call(&client, "unlink_skill", key.clone()).await);
     let message: String = error_text(&call(&client, "unlink_skill", key.clone()).await);
-    let restored: Value = output(call(&client, "link_skill", key.clone()).await);
-    output(call(&client, "unlink_skill", key.clone()).await);
-    let mut newer: Value = key.clone();
-    newer["end"] = json!("2028");
-    output(call(&client, "link_skill", newer).await);
+    let linked: Value = output(call(&client, "link_skill", key.clone()).await);
 
+    assert_eq!(removed, key);
     assert!(message.contains("not linked"), "{message}");
-    assert_eq!(restored["proof"], "old");
+    assert_eq!(linked["proof"], json!(null));
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT start_date, end_date, proof, deleted_at IS NULL FROM skill_links \
          ORDER BY created_at",
@@ -104,25 +98,7 @@ async fn unlinked_link_comes_back_only_without_new_details(pool: PgPool) {
     .await
     .unwrap();
     let old: Row = (None, None, Some("old".into()), false);
-    assert_eq!(rows, [old, (None, Some("2028".into()), None, true)]);
-}
-
-#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn link_comes_back_with_its_latest_details(pool: PgPool) {
-    let client: Client = connect(pool).await;
-    let key: Value = skill_and_note(&client).await;
-    let mut detailed: Value = key.clone();
-    detailed["proof"] = json!("old");
-    output(call(&client, "link_skill", detailed.clone()).await);
-    detailed["proof"] = json!("new");
-    output(call(&client, "update_skill_link", detailed).await);
-
-    let message: String = error_text(&call(&client, "link_skill", key.clone()).await);
-    output(call(&client, "unlink_skill", key.clone()).await);
-    let restored: Value = output(call(&client, "link_skill", key).await);
-
-    assert!(message.contains("already linked"), "{message}");
-    assert_eq!(restored["proof"], "new");
+    assert_eq!(rows, [old, (None, None, None, true)]);
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]

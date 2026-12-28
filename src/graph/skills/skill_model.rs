@@ -98,14 +98,9 @@ impl LinkDetails {
         Ok(Self { start, end, proof })
     }
 
-    /// Whether no detail was given.
-    pub(super) fn is_empty(&self) -> bool {
-        self.start.is_none() && self.end.is_none() && self.proof.is_none()
-    }
-
-    /// The start, end and proof as they are saved.
+    /// The proof as it is saved.
     #[must_use]
-    pub fn into_parts(self) -> (Option<String>, Option<String>, Option<String>) {
-        (self.start, self.end, self.proof)
+    pub fn proof(&self) -> Option<&str> {
+        self.proof.as_deref()
     }
 }

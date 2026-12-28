@@ -24,8 +24,7 @@ impl SkillService {
         Self { pool }
     }
 
-    /// Links a live skill to another live node, and returns the details of the link.
-    /// Without details, the latest removed link comes back with those it had.
+    /// Links a live skill to another live node.
     ///
     /// # Errors
     ///
@@ -34,21 +33,14 @@ impl SkillService {
     pub async fn link(
         &self,
         key: LinkKey,
-        details: LinkDetails,
+        details: &LinkDetails,
         is_cancelled: impl Fn() -> bool + Send,
-    ) -> Result<LinkDetails, Error> {
+    ) -> Result<(), Error> {
         let mut transaction: Transaction<Postgres> = self.begin_change(key).await?;
-        if details.is_empty()
-            && let Some(restored) = skill_gateway::restore_link(&mut transaction, key).await?
-        {
-            commit_unless_cancelled(transaction, is_cancelled).await?;
-            return Ok(restored);
-        }
-        if !skill_gateway::insert_link(&mut transaction, key, &details).await? {
+        if !skill_gateway::insert_link(&mut transaction, key, details).await? {
             return Err(Error::AlreadyLinked);
         }
-        commit_unless_cancelled(transaction, is_cancelled).await?;
-        Ok(details)
+        commit_unless_cancelled(transaction, is_cancelled).await
     }
 
     /// Removes a link, whether or not its nodes are deleted. It is kept, marked deleted.
@@ -62,8 +54,8 @@ impl SkillService {
         is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<(), Error> {
         let mut transaction: Transaction<Postgres> = self.pool.begin().await?;
-        // Without this, a concurrent `link` could save a link without details instead of
-        // restoring this one.
+        // Without this, a concurrent `update` could replace the row being removed, and this
+        // would find no link.
         node_end_gateway::lock_ends(&mut transaction, key.ends()).await?;
         if skill_gateway::delete_link(&mut transaction, key)
             .await?
