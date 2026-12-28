@@ -1,5 +1,5 @@
--- Skill levels are names instead of 1 to 5. Only a schema still as seeded changes: one that
--- the user defined is kept, as are the nodes under it.
+-- Skill levels are names instead of 1 to 5. Only a skill type that still has the seeded schema
+-- is changed. A schema the user defined is kept, as are the nodes under it.
 CREATE OR REPLACE FUNCTION pg_temp.name_level(fields jsonb) RETURNS jsonb LANGUAGE sql AS $$
     SELECT CASE
         WHEN fields->'level' IN ('1', '2', '3', '4', '5') THEN jsonb_set(fields, '{level}',
