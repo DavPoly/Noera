@@ -11,4 +11,5 @@ pub mod node_model;
 pub mod node_service;
 pub mod node_types;
 pub mod search_context;
+pub mod todos;
 pub mod versioning;
