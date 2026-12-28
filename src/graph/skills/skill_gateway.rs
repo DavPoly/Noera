@@ -130,7 +130,7 @@ pub async fn list_links(
     skill_ids: &[String],
     cap: u32,
 ) -> Result<Vec<(String, i64, ListedLink)>, sqlx::Error> {
-    let tuples: Vec<PgRow> = sqlx::query(
+    let rows: Vec<PgRow> = sqlx::query(
         "SELECT * FROM ( \
            SELECT skill_id::text AS skill_id, node_id::text AS node_id, node_type, title, \
              relation, start_date, end_date, proof, \
@@ -145,13 +145,12 @@ pub async fn list_links(
     .bind(i64::from(cap))
     .fetch_all(connection)
     .await?;
-    tuples
-        .iter()
+    rows.iter()
         .map(
-            |tuple: &PgRow| -> Result<(String, i64, ListedLink), sqlx::Error> {
-                let skill_id: String = tuple.try_get("skill_id")?;
-                let total: i64 = tuple.try_get("total_links")?;
-                Ok((skill_id, total, ListedLink::from_row(tuple)?))
+            |row: &PgRow| -> Result<(String, i64, ListedLink), sqlx::Error> {
+                let skill_id: String = row.try_get("skill_id")?;
+                let total: i64 = row.try_get("total_links")?;
+                Ok((skill_id, total, ListedLink::from_row(row)?))
             },
         )
         .collect()

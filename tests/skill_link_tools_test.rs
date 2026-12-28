@@ -12,7 +12,7 @@ use support::mcp_client::{Client, call, connect, create_id, error_text, output};
 use support::node_types::node_of;
 
 /// A stored link: start, end, proof and whether it is live.
-type StoredLink = (Option<String>, Option<String>, Option<String>, bool);
+type Row = (Option<String>, Option<String>, Option<String>, bool);
 
 /// Arguments that link a newly saved skill to a newly saved note.
 async fn skill_and_note(client: &Client) -> Value {
@@ -49,7 +49,7 @@ async fn second_link_is_refused_and_the_first_stays(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn update_replaces_the_details_and_keeps_the_old_link(pool: PgPool) {
+async fn update_replaces_the_details_and_keeps_the_old_row(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
     let mut arguments: Value = skill_and_note(&client).await;
     arguments["start"] = json!("2027");
@@ -64,15 +64,15 @@ async fn update_replaces_the_details_and_keeps_the_old_link(pool: PgPool) {
     let mut expected: Value = arguments;
     expected["replaced"] = json!({ "start": "2027", "end": null, "proof": "old" });
     assert_eq!(updated, expected);
-    let stored: Vec<StoredLink> = sqlx::query_as(
+    let rows: Vec<Row> = sqlx::query_as(
         "SELECT start_date, end_date, proof, deleted_at IS NULL FROM skill_links \
          ORDER BY created_at",
     )
     .fetch_all(&pool)
     .await
     .unwrap();
-    let old: StoredLink = (Some("2027".into()), None, Some("old".into()), false);
-    assert_eq!(stored, [old, (None, Some("2028".into()), None, true)]);
+    let old: Row = (Some("2027".into()), None, Some("old".into()), false);
+    assert_eq!(rows, [old, (None, Some("2028".into()), None, true)]);
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
@@ -90,15 +90,15 @@ async fn linking_after_unlink_saves_only_what_is_given(pool: PgPool) {
     assert_eq!(removed, key);
     assert!(message.contains("not linked"), "{message}");
     assert_eq!(linked["proof"], json!(null));
-    let stored: Vec<StoredLink> = sqlx::query_as(
+    let rows: Vec<Row> = sqlx::query_as(
         "SELECT start_date, end_date, proof, deleted_at IS NULL FROM skill_links \
          ORDER BY created_at",
     )
     .fetch_all(&pool)
     .await
     .unwrap();
-    let old: StoredLink = (None, None, Some("old".into()), false);
-    assert_eq!(stored, [old, (None, None, None, true)]);
+    let old: Row = (None, None, Some("old".into()), false);
+    assert_eq!(rows, [old, (None, None, None, true)]);
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]

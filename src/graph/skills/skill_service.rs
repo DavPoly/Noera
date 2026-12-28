@@ -56,7 +56,7 @@ impl SkillService {
         is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<(), Error> {
         let mut transaction: Transaction<Postgres> = self.pool.begin().await?;
-        // Without this, a concurrent `update` could replace the link being removed, and this
+        // Without this, a concurrent `update` could replace the row being removed, and this
         // would find no link.
         node_end_gateway::lock_ends(&mut transaction, key.ends()).await?;
         if skill_gateway::delete_link(&mut transaction, key)
@@ -68,7 +68,7 @@ impl SkillService {
         commit_unless_cancelled(transaction, is_cancelled).await
     }
 
-    /// Replaces the details of a live link and returns the old ones. The old link is kept,
+    /// Replaces the details of a live link and returns the old ones. The old row is kept,
     /// marked deleted.
     ///
     /// # Errors
@@ -137,12 +137,12 @@ impl SkillService {
         let links: Vec<(String, i64, ListedLink)> =
             skill_gateway::list_links(&mut snapshot, &ids, cap).await?;
         snapshot.commit().await?;
-        for (skill_id, total, link) in links {
+        for (skill_id, total_links, link) in links {
             if let Some(skill) = skills
                 .iter_mut()
                 .find(|skill: &&mut ListedSkill| -> bool { skill.id == skill_id })
             {
-                skill.total_links = total;
+                skill.total_links = total_links;
                 skill.links.push(link);
             }
         }
