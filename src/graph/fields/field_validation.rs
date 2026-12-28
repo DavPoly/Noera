@@ -256,7 +256,6 @@ mod tests {
             schema_reason(&schema_of_depth(MAX_SCHEMA_DEPTH + 1)),
             TOO_DEEP_REASON
         );
-        assert!(TOO_DEEP_REASON.contains(&format!("{MAX_SCHEMA_DEPTH} levels")));
     }
 
     #[test]

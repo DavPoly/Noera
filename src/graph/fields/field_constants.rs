@@ -11,7 +11,7 @@ pub const FIELDS_FIELD: &str = "fields";
 pub const REFERENCE_KEYWORDS: [&str; 3] = ["$ref", "$dynamicRef", "$recursiveRef"];
 
 /// Deepest nesting of objects and arrays in a schema; the schema itself is the first level.
-pub const MAX_SCHEMA_DEPTH: usize = 32;
+pub const MAX_SCHEMA_DEPTH: usize = 8;
 
 /// Largest size in bytes of one compiled `pattern`, and of its matching cache.
 pub const MAX_PATTERN_BYTES: usize = 256 * 1024;
@@ -29,7 +29,7 @@ pub const NOT_AN_OBJECT_REASON: &str = "the top-level `type` must be \"object\""
 pub const REFERENCE_REASON: &str = "references such as `$ref` are not supported";
 
 /// Why a schema nested deeper than [`MAX_SCHEMA_DEPTH`] is refused.
-pub const TOO_DEEP_REASON: &str = "it is nested deeper than 32 levels";
+pub const TOO_DEEP_REASON: &str = "it is nested too deeply";
 
 /// Why fields are refused for a type without a schema.
 pub const NO_FIELDS_REASON: &str = "this type takes no fields";

@@ -6,7 +6,7 @@ saved under it with `create_node`. Use it only when the user wants a new categor
 `list_types_and_relations` first for one that fits. Input: `name` (1 to 50 characters: a-z, 0-9 \
 and underscore, starting with a letter) and `description` (what belongs in it; 1 to 500 \
 characters after trimming, not blank) and optionally `fields` (a JSON Schema of `type` \"object\" \
-for extra node fields, at most 4000 characters and 32 levels deep; no `$ref`, and no \
+for extra node fields, at most 4000 characters and 8 levels deep; no `$ref`, and no \
 lookaround or backreferences in `pattern`). Returns `name`, `description` and \
 `fields`. A type cannot be \
 changed or removed. Fails without changing anything when the name is already defined, a \
