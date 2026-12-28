@@ -46,6 +46,16 @@ async fn read(client: &Client, id: &Value) -> Value {
     output(call(client, "get_node", json!({ "id": id })).await)
 }
 
+/// The type with this name, as `list_types_and_relations` answers.
+fn type_named<'a>(listed: &'a Value, name: &str) -> &'a Value {
+    listed["types"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node_type: &&Value| -> bool { node_type["name"] == name })
+        .unwrap()
+}
+
 /// The number that a counting query gives.
 async fn count(pool: &PgPool, query: QueryScalar<'_, Postgres, i64, PgArguments>) -> i64 {
     query.fetch_one(pool).await.unwrap()
@@ -57,9 +67,8 @@ async fn schema_of_a_type_is_listed(pool: PgPool) {
 
     let listed: Value = output(call(&client, "list_types_and_relations", json!({})).await);
 
-    // By name: link, note, task, todo.
-    assert_eq!(listed["types"][1]["fields"], Value::Null);
-    assert_eq!(listed["types"][2]["fields"], task_schema());
+    assert_eq!(type_named(&listed, "note")["fields"], Value::Null);
+    assert_eq!(type_named(&listed, "task")["fields"], task_schema());
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]

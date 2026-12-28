@@ -44,6 +44,70 @@ async fn seeded_schemas_pass_the_schema_check(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn migration_gives_a_schema_only_to_a_type_without_one(pool: PgPool) {
+    let own_schema: Value = json!({ "type": "object" });
+    // The types as a user may have defined them before the migration.
+    sqlx::query("UPDATE node_types SET field_schema = NULL WHERE name = 'todo'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE node_types SET field_schema = $1 WHERE name = 'link'")
+        .bind(&own_schema)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    sqlx::raw_sql(include_str!("../migrations/0007_todo_link_types.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let types: Vec<NodeType> = TypeService::new(pool).list().await.unwrap();
+    let schema_of = |name: &str| -> Option<Value> {
+        types
+            .iter()
+            .find(|node_type: &&NodeType| -> bool { node_type.name == name })
+            .unwrap()
+            .field_schema
+            .clone()
+    };
+    assert_eq!(schema_of("todo").unwrap()["required"], json!(["status"]));
+    assert_eq!(schema_of("link"), Some(own_schema));
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn listing_is_capped_and_total_counts_all(pool: PgPool) {
+    sqlx::query(
+        "INSERT INTO nodes (node_type, title, body) \
+         SELECT 'todo', 'T' || n, '' FROM generate_series(1, 501) AS n",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let client: Client = connect(pool).await;
+
+    let listed: Value = output(call(&client, "list_todos", json!({})).await);
+
+    assert_eq!(listed["todos"].as_array().unwrap().len(), 500);
+    assert_eq!(listed["total"], 501);
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn todo_updated_to_done_moves_to_the_done_list(pool: PgPool) {
+    let client: Client = connect(pool).await;
+    let id: Value = create_todo(&client, "Boiler", json!({ "status": "open" })).await;
+    let edit: Value = json!({ "id": id, "expected_revision": 1, "fields": { "status": "done" } });
+
+    output(call(&client, "update_node", edit).await);
+
+    assert!(titles(&client, json!({})).await.is_empty());
+    assert_eq!(
+        titles(&client, json!({ "status": "done" })).await,
+        ["Boiler"]
+    );
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn open_todos_are_listed_by_due_then_newest_change(pool: PgPool) {
     let client: Client = connect(pool).await;
     for (title, due) in [
