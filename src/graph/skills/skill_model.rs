@@ -100,6 +100,43 @@ impl LinkDetails {
     }
 }
 
+/// The sorts of skill that the built-in `skill` type allows.
+#[derive(Debug, Clone, Copy, Serialize, JsonSchema, sqlx::Type)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline)]
+pub enum SkillKind {
+    /// Know-how of a field.
+    Technical,
+    /// Use of a tool.
+    Tool,
+    /// A language one speaks.
+    SpokenLanguage,
+    /// A way of working with people.
+    Soft,
+}
+
+impl SkillKind {
+    /// Every kind.
+    pub const ALL: [Self; 4] = [
+        Self::Technical,
+        Self::Tool,
+        Self::SpokenLanguage,
+        Self::Soft,
+    ];
+
+    /// The kind as the `fields` of a skill store it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Technical => "technical",
+            Self::Tool => "tool",
+            Self::SpokenLanguage => "spoken_language",
+            Self::Soft => "soft",
+        }
+    }
+}
+
 /// A link as listed under its skill.
 #[derive(Debug, Serialize, JsonSchema, sqlx::FromRow)]
 pub struct ListedLink {
@@ -125,8 +162,8 @@ pub struct ListedSkill {
     pub id: String,
     /// Name of the skill.
     pub name: String,
-    /// What sort of skill it is.
-    pub kind: Option<String>,
+    /// What sort of skill it is; null when none of these is stored.
+    pub kind: Option<SkillKind>,
     /// From 1, a beginner, to 5, an expert.
     // Any JSON: a `skill` type that the user defined keeps its own schema.
     pub level: Option<Value>,
@@ -145,4 +182,26 @@ pub struct SkillList {
     pub skills: Vec<ListedSkill>,
     /// How many skills match, including those on other pages.
     pub total: i64,
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    #[test]
+    fn every_kind_is_listed_under_its_serde_name() {
+        // The schema lists every name of the type, so a variant missing from `ALL` shows.
+        let schema: Value = json!(schemars::schema_for!(SkillKind));
+        let names: Vec<&str> = schema["oneOf"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|variant: &Value| -> Option<&str> { variant["const"].as_str() })
+            .collect();
+
+        assert_eq!(names, SkillKind::ALL.map(SkillKind::as_str), "{schema}");
+        assert_eq!(json!(names), json!(SkillKind::ALL));
+    }
 }

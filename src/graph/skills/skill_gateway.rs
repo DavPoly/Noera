@@ -4,7 +4,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::skill_constants::MAX_LISTED_SKILLS;
-use super::skill_model::{LinkDetails, LinkKey, ListedLink, ListedSkill};
+use super::skill_model::{LinkDetails, LinkKey, ListedLink, ListedSkill, SkillKind};
 use crate::common::constants::SKILL_TYPE;
 
 /// The `WHERE` clause that the listing and its count share: `$1` is the skill type and
@@ -93,8 +93,10 @@ pub async fn list_skills(
     only: Option<Uuid>,
     offset: u32,
 ) -> Result<Vec<ListedSkill>, sqlx::Error> {
+    // A `skill` type that the user defined may store another kind: it is left out.
     sqlx::query_as(concat!(
-        "SELECT id::text AS id, title AS name, fields->>'kind' AS kind, \
+        "SELECT id::text AS id, title AS name, \
+         CASE WHEN fields->>'kind' = ANY($5) THEN fields->>'kind' END AS kind, \
          fields->'level' AS level FROM nodes ",
         matching_skills!(),
         " ORDER BY title, nodes.id LIMIT $3 OFFSET $4",
@@ -103,6 +105,7 @@ pub async fn list_skills(
     .bind(only)
     .bind(i64::from(MAX_LISTED_SKILLS))
     .bind(i64::from(offset))
+    .bind(SkillKind::ALL.map(SkillKind::as_str).as_slice())
     .fetch_all(connection)
     .await
 }

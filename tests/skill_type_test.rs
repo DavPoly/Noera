@@ -8,6 +8,7 @@ mod support;
 use noera::graph::fields::field_validation::check_schema;
 use noera::graph::node_types::type_model::NodeType;
 use noera::graph::node_types::type_service::TypeService;
+use noera::graph::skills::skill_model::SkillKind;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use support::mcp_client::{Client, call, connect, error_text, output};
@@ -96,4 +97,11 @@ async fn migration_gives_a_schema_to_a_skill_type_without_one(pool: PgPool) {
     let kept: NodeType = stored_skill_type(&pool).await;
     assert_eq!(kept.description, "Mine");
     assert_eq!(kept.field_schema, seeded);
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn skill_kinds_are_those_of_the_built_in_schema(pool: PgPool) {
+    let schema: Value = stored_skill_type(&pool).await.field_schema.unwrap();
+
+    assert_eq!(schema["properties"]["kind"]["enum"], json!(SkillKind::ALL));
 }

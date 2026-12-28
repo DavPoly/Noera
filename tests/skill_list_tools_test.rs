@@ -104,6 +104,25 @@ async fn skill_id_picks_one_live_skill_and_ignores_the_offset(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn kind_that_the_user_type_adds_or_lacks_is_listed_as_null(pool: PgPool) {
+    sqlx::query("UPDATE node_types SET field_schema = $1 WHERE name = 'skill'")
+        .bind(json!({ "type": "object" }))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let client: Client = connect(pool).await;
+    for (name, fields) in [("A", json!({ "kind": "art" })), ("B", json!({}))] {
+        skill(&client, name, fields).await;
+    }
+
+    let page: Value = list_skills(&client, json!({})).await;
+
+    assert_eq!(page["total"], 2);
+    assert_eq!(page["skills"][0]["kind"], json!(null));
+    assert_eq!(page["skills"][1]["kind"], json!(null));
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn latest_links_are_kept_up_to_the_cap(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
     let rust: Value = skill(&client, "Rust", json!({ "kind": "tool" })).await;
