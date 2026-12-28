@@ -22,7 +22,12 @@ async fn list_skills(client: &Client, arguments: Value) -> Value {
 
 /// Saves two skills, not in name order, and returns their ids: Rust, then Cooking.
 async fn rust_and_cooking(client: &Client) -> (Value, Value) {
-    let rust: Value = skill(client, "Rust", json!({ "kind": "tool", "level": 4 })).await;
+    let rust: Value = skill(
+        client,
+        "Rust",
+        json!({ "kind": "tool", "level": "advanced" }),
+    )
+    .await;
     let cooking: Value = skill(client, "Cooking", json!({ "kind": "soft" })).await;
     (rust, cooking)
 }
@@ -60,7 +65,7 @@ async fn skills_are_listed_by_name_with_their_live_mappings(pool: PgPool) {
         "relation": "used", "start": "2027", "end": null, "proof": null });
     let first: Value = json!({ "id": cooking, "name": "Cooking", "kind": "soft",
         "level": null, "mappings": [], "total_mappings": 0 });
-    let second: Value = json!({ "id": rust, "name": "Rust", "kind": "tool", "level": 4,
+    let second: Value = json!({ "id": rust, "name": "Rust", "kind": "tool", "level": "advanced",
         "mappings": [mapping], "total_mappings": 1 });
     assert_eq!(listed, json!({ "skills": [first, second], "total": 2 }));
 }
@@ -104,14 +109,17 @@ async fn skill_id_picks_one_live_skill_and_ignores_the_offset(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn kind_that_the_user_type_adds_or_lacks_is_listed_as_null(pool: PgPool) {
+async fn kind_or_level_of_the_user_type_is_listed_as_null(pool: PgPool) {
     sqlx::query("UPDATE node_types SET field_schema = $1 WHERE name = 'skill'")
         .bind(json!({ "type": "object" }))
         .execute(&pool)
         .await
         .unwrap();
     let client: Client = connect(pool).await;
-    for (name, fields) in [("A", json!({ "kind": "art" })), ("B", json!({}))] {
+    for (name, fields) in [
+        ("A", json!({ "kind": "art", "level": 4 })),
+        ("B", json!({})),
+    ] {
         skill(&client, name, fields).await;
     }
 
@@ -119,6 +127,7 @@ async fn kind_that_the_user_type_adds_or_lacks_is_listed_as_null(pool: PgPool) {
 
     assert_eq!(page["total"], 2);
     assert_eq!(page["skills"][0]["kind"], json!(null));
+    assert_eq!(page["skills"][0]["level"], json!(null));
     assert_eq!(page["skills"][1]["kind"], json!(null));
 }
 

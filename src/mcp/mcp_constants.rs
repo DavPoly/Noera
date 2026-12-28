@@ -29,7 +29,7 @@ optional `due` (YYYY, YYYY-MM or YYYY-MM-DD). Web link: type `link`, `fields` `u
 `work`, `education`, `project`, `certification`, `volunteering`, `achievement`, `hobby` and \
 `personal_history`: `list_types_and_relations` shows their fields. Skill: type `skill`, the \
 skill's name as `title`, `fields` `kind` (technical, tool, spoken_language or soft) and optional \
-`level` (1 beginner to 5 expert). Returns the new node's `id`, \
+`level` (beginner, basic, intermediate, advanced or expert). Returns the new node's `id`, \
 `type`, `title`, `revision` and `embedding_status` (`state`: `ready`, `pending` or `failed` with a \
 `reason`). Every call saves a new node, even when an identical one exists, so do not retry a call \
 that succeeded. A long body is split into chunks at its headings, short neighbouring sections \

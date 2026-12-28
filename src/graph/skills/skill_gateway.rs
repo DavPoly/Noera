@@ -5,7 +5,9 @@ use sqlx::{FromRow, PgConnection, Row};
 use uuid::Uuid;
 
 use super::skill_constants::MAX_LISTED_SKILLS;
-use super::skill_model::{ListedMapping, ListedSkill, MappingDetails, MappingKey, SkillKind};
+use super::skill_model::{
+    ListedMapping, ListedSkill, MappingDetails, MappingKey, SkillKind, SkillLevel,
+};
 use crate::common::constants::SKILL_TYPE;
 
 /// The `WHERE` clause that the listing and its count share: `$1` is the skill type and
@@ -97,11 +99,11 @@ pub async fn list_skills(
     only: Option<Uuid>,
     offset: u32,
 ) -> Result<Vec<ListedSkill>, sqlx::Error> {
-    // A `skill` type that the user defined may store another kind: it is left out.
+    // A `skill` type that the user defined may store other kinds and levels: they are left out.
     sqlx::query_as(concat!(
         "SELECT id::text AS id, title AS name, \
          CASE WHEN fields->>'kind' = ANY($5) THEN fields->>'kind' END AS kind, \
-         fields->'level' AS level FROM nodes ",
+         CASE WHEN fields->>'level' = ANY($6) THEN fields->>'level' END AS level FROM nodes ",
         matching_skills!(),
         " ORDER BY title, nodes.id LIMIT $3 OFFSET $4",
     ))
@@ -110,6 +112,7 @@ pub async fn list_skills(
     .bind(i64::from(MAX_LISTED_SKILLS))
     .bind(i64::from(offset))
     .bind(SkillKind::ALL.map(SkillKind::as_str).as_slice())
+    .bind(SkillLevel::ALL.map(SkillLevel::as_str).as_slice())
     .fetch_all(connection)
     .await
 }
