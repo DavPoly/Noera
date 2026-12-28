@@ -20,6 +20,7 @@ use noera::graph::search_context::context_service::SearchContextService;
 use noera::retrieval::embedding::embedder::Embedder;
 use noera::retrieval::embedding::gemma_embedder::GemmaEmbedder;
 use noera::retrieval::search::search_model::{SearchHit, SearchRequest};
+use serde_json::Map;
 use sqlx::PgPool;
 use support::embed_with;
 
@@ -39,8 +40,13 @@ async fn question_about_heating_finds_the_boiler_note(pool: PgPool) {
         ("Baking", "Grandma's lemon cake uses three eggs"),
         ("Health", "Book the dentist for a cleaning next month"),
     ] {
-        let node: NewNode =
-            NewNode::new("note".to_owned(), title.to_owned(), body.to_owned()).unwrap();
+        let node: NewNode = NewNode::new(
+            "note".to_owned(),
+            title.to_owned(),
+            body.to_owned(),
+            Map::new(),
+        )
+        .unwrap();
         nodes.create(node, || -> bool { false }).await.unwrap();
     }
     embed_with(&pool, embedder.clone()).await;

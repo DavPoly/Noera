@@ -16,6 +16,7 @@ use noera::graph::versioning::version_gateway;
 use noera::graph::versioning::version_model::{History, NodeEdit, Target, Version, VersionSummary};
 use noera::graph::versioning::version_service::VersionService;
 use noera::retrieval::embedding::embedder::Embedder;
+use serde_json::Map;
 use sqlx::{PgPool, Postgres, Transaction};
 use support::WordEmbedder;
 use tokio::task::JoinHandle;
@@ -65,8 +66,13 @@ impl Embedder for BarrierEmbedder {
 }
 
 async fn save(pool: &PgPool) -> Node {
-    let node: NewNode =
-        NewNode::new("note".to_owned(), "Cake".to_owned(), "Lemon".to_owned()).unwrap();
+    let node: NewNode = NewNode::new(
+        "note".to_owned(),
+        "Cake".to_owned(),
+        "Lemon".to_owned(),
+        Map::new(),
+    )
+    .unwrap();
     NodeService::new(pool.clone(), Arc::new(WordEmbedder))
         .create(node, || -> bool { false })
         .await
@@ -81,7 +87,7 @@ fn first_revision(node: &Node) -> Target {
 }
 
 fn new_body() -> NodeEdit {
-    NodeEdit::new(None, Some("Apple".to_owned())).unwrap()
+    NodeEdit::new(None, Some("Apple".to_owned()), None).unwrap()
 }
 
 /// Everything a change could touch.

@@ -8,6 +8,7 @@ use uuid::Uuid;
 use super::chunks::chunk_service;
 use super::embedding_status::status_gateway;
 use super::embedding_status::status_model::EmbeddingState;
+use super::fields::field_validation;
 use super::node_gateway;
 use super::node_model::{ListRequest, NewNode, Node, NodeList, NodeSummary};
 use super::node_types::type_gateway;
@@ -39,14 +40,17 @@ impl NodeService {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::UnknownNodeType`], [`Error::TooManyChunks`], [`Error::Embedding`],
+    /// Returns [`Error::UnknownNodeType`], [`Error::InvalidFields`],
+    /// [`Error::InvalidSchema`], [`Error::TooManyChunks`], [`Error::Embedding`],
     /// [`Error::Cancelled`] or [`Error::Database`].
     pub async fn create(
         &self,
         node: NewNode,
         mut is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<Node, Error> {
-        self.check_type(node.node_type()).await?;
+        let node_type: NodeType = self.check_type(node.node_type()).await?;
+        field_validation::check_against_blocking(node_type.field_schema, node.fields().clone())
+            .await?;
         let chunks: Vec<Chunk> = chunk_service::prepare_chunks(
             &self.embedder,
             node.title(),
@@ -106,13 +110,15 @@ impl NodeService {
         Ok(NodeList { nodes, total })
     }
 
-    async fn check_type(&self, node_type: &str) -> Result<(), Error> {
-        let known: Vec<NodeType> = type_gateway::list_types(&self.pool).await?;
-        if known
+    /// The type with this name, or [`Error::UnknownNodeType`] naming those that exist.
+    /// All types are listed, not one looked up, so that the refusal can name them.
+    async fn check_type(&self, node_type: &str) -> Result<NodeType, Error> {
+        let mut known: Vec<NodeType> = type_gateway::list_types(&self.pool).await?;
+        if let Some(position) = known
             .iter()
-            .any(|known_type: &NodeType| -> bool { known_type.name == node_type })
+            .position(|known_type: &NodeType| -> bool { known_type.name == node_type })
         {
-            return Ok(());
+            return Ok(known.swap_remove(position));
         }
         let names: Vec<String> = known
             .into_iter()

@@ -1,17 +1,16 @@
 //! Descriptions of the node type tools.
 
 /// Description of `define_type`.
-pub const DEFINE_TYPE_DESCRIPTION: &str = "Add a category (node type), so that notes can be \
-saved under it with `create_node`. Use it only when the user wants a new category, and check \
+pub const DEFINE_TYPE_DESCRIPTION: &str = "Add a category (node type), so that notes can be saved \
+under it with `create_node`. Use it only when the user wants a new category, and check \
 `list_types_and_relations` first for one that fits. Input: `name` (1 to 50 characters: a-z, 0-9 \
-and underscore, starting with a letter) and `description` (what belongs in it; 1 to 500 \
-characters after trimming, not blank) and optionally `fields` (a JSON Schema of `type` \"object\" \
-for extra node fields, at most 4000 characters and 8 levels deep; no `$ref`, and no \
-lookaround or backreferences in `pattern`). Returns `name`, `description` and \
-`fields`. A type cannot be \
-changed or removed. Fails without changing anything when the name is already defined, a \
-rule is broken or the database is unreachable. \
-Example: {\"name\": \"recipe\", \"description\": \"Dishes the user cooks\"}";
+and underscore, starting with a letter) and `description` (what belongs in it; 1 to 500 characters \
+after trimming, not blank) and optionally `fields` (a JSON Schema of `type` \"object\" for extra \
+node fields, at most 4000 characters and 8 levels deep; no `$ref`, and no lookaround or \
+backreferences in `pattern`). Returns `name`, `description` and `fields`. A type cannot be changed \
+or removed. Fails without changing anything when the name is already defined, a rule is broken or \
+the database is unreachable. Example: {\"name\": \"recipe\", \"description\": \"Dishes the user \
+cooks\"}";
 
 /// Description of `list_types_and_relations`.
 pub const LIST_TYPES_AND_RELATIONS_DESCRIPTION: &str = "List every category (node type) a node can \

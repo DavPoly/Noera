@@ -2,7 +2,7 @@
 
 use pgvector::Vector;
 use sqlx::pool::PoolConnection;
-use sqlx::{PgPool, Postgres};
+use sqlx::{PgConnection, PgPool, Postgres};
 use uuid::Uuid;
 
 use super::worker_constants::EMBEDDING_LOCK_KEY;
@@ -62,6 +62,24 @@ pub async fn clear_failures(pool: &PgPool) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE chunks SET embed_error = NULL WHERE embed_error IS NOT NULL")
         .execute(pool)
         .await?;
+    Ok(())
+}
+
+/// Makes the failed chunks of one node wait again.
+///
+/// # Errors
+///
+/// Returns an error when the update fails.
+pub async fn clear_node_failures(
+    connection: &mut PgConnection,
+    node_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE chunks SET embed_error = NULL WHERE node_id = $1 AND embed_error IS NOT NULL",
+    )
+    .bind(node_id)
+    .execute(connection)
+    .await?;
     Ok(())
 }
 

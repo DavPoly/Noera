@@ -2,6 +2,7 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use sqlx::types::chrono::{DateTime, Utc};
 
 use super::embedding_status_model::{EmbeddingStatusOutput, NotFullyEmbeddedOutput};
@@ -27,6 +28,8 @@ pub struct CreateNodeInput {
     /// Full text to remember. May be empty.
     #[schemars(length(max = MAX_BODY_CHARS))]
     pub body: String,
+    /// Extra fields, as the type's schema describes them.
+    pub fields: Option<Map<String, Value>>,
 }
 
 fn default_node_type() -> String {
@@ -83,6 +86,8 @@ pub struct NodeOutput {
     pub title: String,
     /// Full text.
     pub body: String,
+    /// Extra fields of the type.
+    pub fields: Map<String, Value>,
     /// Version number.
     pub revision: i32,
     /// When the node was saved (RFC 3339, UTC).
@@ -104,6 +109,7 @@ impl NodeOutput {
             node_type: node.node_type,
             title: node.title,
             body: node.body,
+            fields: node.fields,
             revision: node.revision,
             created_at: node.created_at.to_rfc3339(),
             updated_at: node.updated_at.to_rfc3339(),

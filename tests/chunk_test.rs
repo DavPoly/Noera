@@ -15,6 +15,7 @@ use noera::graph::node_service::NodeService;
 use noera::graph::versioning::version_model::{NodeEdit, Target};
 use noera::graph::versioning::version_service::VersionService;
 use noera::retrieval::embedding::embedder::Embedder;
+use serde_json::Map;
 use sqlx::PgPool;
 use support::{WordEmbedder, embed_with, long_section, long_text};
 use uuid::Uuid;
@@ -53,8 +54,13 @@ impl Embedder for RecordingEmbedder {
 }
 
 async fn save(pool: &PgPool, embedder: Arc<dyn Embedder>, body: &str) -> Node {
-    let node: NewNode =
-        NewNode::new("note".to_owned(), "Japan".to_owned(), body.to_owned()).unwrap();
+    let node: NewNode = NewNode::new(
+        "note".to_owned(),
+        "Japan".to_owned(),
+        body.to_owned(),
+        Map::new(),
+    )
+    .unwrap();
     NodeService::new(pool.clone(), embedder)
         .create(node, || -> bool { false })
         .await
@@ -142,7 +148,7 @@ async fn long_headings_and_indentation_are_capped_only_in_what_is_embedded(pool:
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn editing_replaces_the_chunks(pool: PgPool) {
     let node: Node = save(&pool, Arc::new(WordEmbedder), TRIP).await;
-    let edit: NodeEdit = NodeEdit::new(None, Some("# Food\n\nUdon.".to_owned())).unwrap();
+    let edit: NodeEdit = NodeEdit::new(None, Some("# Food\n\nUdon.".to_owned()), None).unwrap();
     let target: Target = Target {
         id: node.id,
         expected_revision: 1,
@@ -176,8 +182,13 @@ async fn body_without_text_is_saved_as_one_empty_chunk(pool: PgPool) {
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn cancelled_save_does_not_check_chunks(pool: PgPool) {
     let embedder: Arc<RecordingEmbedder> = Arc::default();
-    let node: NewNode =
-        NewNode::new("note".to_owned(), "Japan".to_owned(), DENSE.to_owned()).unwrap();
+    let node: NewNode = NewNode::new(
+        "note".to_owned(),
+        "Japan".to_owned(),
+        DENSE.to_owned(),
+        Map::new(),
+    )
+    .unwrap();
 
     let result: Result<Node, Error> = NodeService::new(pool, embedder)
         .create(node, || -> bool { true })
@@ -190,7 +201,7 @@ async fn cancelled_save_does_not_check_chunks(pool: PgPool) {
 async fn a_refused_later_chunk_saves_nothing(pool: PgPool) {
     let first: String = long_text();
     let body: String = format!("{first}\n\n# {DENSE}");
-    let new: NewNode = NewNode::new("note".to_owned(), "a".to_owned(), body).unwrap();
+    let new: NewNode = NewNode::new("note".to_owned(), "a".to_owned(), body, Map::new()).unwrap();
 
     let embedder: Arc<RecordingEmbedder> = Arc::default();
 
@@ -217,7 +228,7 @@ async fn updating_a_note_saved_before_chunking_replaces_its_chunk(pool: PgPool) 
         .execute(&pool)
         .await
         .unwrap();
-    let edit: NodeEdit = NodeEdit::new(None, Some("Udon.".to_owned())).unwrap();
+    let edit: NodeEdit = NodeEdit::new(None, Some("Udon.".to_owned()), None).unwrap();
     let target: Target = Target {
         id: node.id,
         expected_revision: 1,

@@ -2,11 +2,12 @@
 
 use jsonschema::{PatternOptions, Regex, ValidationError as SchemaViolation, Validator};
 use serde_json::{Map, Value};
+use tokio::task::JoinError;
 
 use super::field_constants::{
     FIELDS_FIELD, MAX_FIELDS_CHARS, MAX_PATTERN_BYTES, MAX_SCHEMA_DEPTH, NO_FIELDS_REASON,
     NOT_AN_OBJECT_REASON, OBJECT_TYPE, REFERENCE_KEYWORDS, REFERENCE_REASON, TOO_DEEP_REASON,
-    TYPE_KEYWORD,
+    TYPE_KEYWORD, UNCHECKED_REASON,
 };
 use crate::common::errors::{Error, ValidationError};
 use crate::common::validation::check_text;
@@ -70,6 +71,37 @@ pub fn check_against(schema: Option<&Value>, fields: &Map<String, Value>) -> Res
         })
 }
 
+/// [`check_against`] on a thread meant for blocking work, as compiling a schema takes
+/// processor time.
+///
+/// # Errors
+///
+/// Returns what [`check_against`] returns, or [`Error::InvalidSchema`] when the thread
+/// panics or the runtime cancels it.
+pub async fn check_against_blocking(
+    schema: Option<Value>,
+    fields: Map<String, Value>,
+) -> Result<(), Error> {
+    run_schema_work(move || -> Result<(), Error> { check_against(schema.as_ref(), &fields) }).await
+}
+
+/// Runs work that compiles a schema on a thread meant for blocking work.
+///
+/// # Errors
+///
+/// Returns what `work` returns, or [`Error::InvalidSchema`] when the thread panics or the
+/// runtime cancels it.
+pub async fn run_schema_work<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, Error> + Send + 'static,
+) -> Result<T, Error> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .unwrap_or_else(|_: JoinError| -> Result<T, Error> {
+            Err(invalid_schema(UNCHECKED_REASON))
+        })
+}
+
+/// The validator of a schema, with patterns limited in engine and size.
 fn compile(schema: &Value) -> Result<Validator, Error> {
     // The linear-time engine: a backtracking one can be made to run for very long.
     let patterns: PatternOptions<Regex> = PatternOptions::regex()
@@ -81,6 +113,7 @@ fn compile(schema: &Value) -> Result<Validator, Error> {
         .map_err(|violation: SchemaViolation| -> Error { invalid_schema(&describe(&violation)) })
 }
 
+/// The refusal of a schema for this reason.
 fn invalid_schema(reason: &str) -> Error {
     Error::InvalidSchema {
         reason: reason.to_owned(),
@@ -98,6 +131,7 @@ fn describe(violation: &SchemaViolation) -> String {
     }
 }
 
+/// The length and NUL checks shared by fields and schemas.
 fn check_json(json: &Value) -> Result<(), ValidationError> {
     check_text(FIELDS_FIELD, &json.to_string(), MAX_FIELDS_CHARS)?;
     // The JSON text escapes a NUL, so the strings themselves are searched.
@@ -109,6 +143,7 @@ fn check_json(json: &Value) -> Result<(), ValidationError> {
     Ok(())
 }
 
+/// Whether any name or text in the value holds a NUL character.
 fn has_nul(json: &Value) -> bool {
     match json {
         Value::String(text) => text.contains('\0'),
@@ -122,6 +157,7 @@ fn has_nul(json: &Value) -> bool {
     }
 }
 
+/// Whether arrays and objects nest beyond `levels`, the value itself being level 1.
 fn is_deeper_than(json: &Value, levels: usize) -> bool {
     let children: Vec<&Value> = match json {
         Value::Array(items) => items.iter().collect(),
@@ -136,6 +172,7 @@ fn is_deeper_than(json: &Value, levels: usize) -> bool {
         .any(|child: &Value| -> bool { is_deeper_than(child, below) })
 }
 
+/// Whether any object in the schema has a reference keyword as a name.
 fn has_reference(schema: &Value) -> bool {
     match schema {
         Value::Array(items) => items.iter().any(has_reference),

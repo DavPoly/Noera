@@ -53,7 +53,7 @@ impl McpToolServer {
         cancellation: CancellationToken,
     ) -> Result<Json<SavedNodeOutput>, String> {
         let target: Target = target("update_node", &input.id, input.expected_revision)?;
-        let edit: NodeEdit = NodeEdit::new(input.title, input.body)
+        let edit: NodeEdit = NodeEdit::new(input.title, input.body, input.fields)
             .map_err(|error: ValidationError| -> String { report("update_node", &error.into()) })?;
         let result: Result<Node, Error> = self
             .version_service

@@ -1,9 +1,11 @@
 //! Shapes of changes to nodes.
 
+use serde_json::{Map, Value};
 use sqlx::types::chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::common::errors::ValidationError;
+use crate::graph::fields::field_validation::check_fields;
 use crate::graph::node_model::{check_body, check_title};
 
 /// The node a change is meant for, as the caller last saw it.
@@ -15,11 +17,23 @@ pub struct Target {
     pub expected_revision: i32,
 }
 
+/// What a node holds, the part that a change rewrites.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Content {
+    /// Short name of the node.
+    pub title: String,
+    /// Full text.
+    pub body: String,
+    /// Extra fields of the type.
+    pub fields: Map<String, Value>,
+}
+
 /// New values for a node that passed validation.
 #[derive(Debug, Clone)]
 pub struct NodeEdit {
     title: Option<String>,
     body: Option<String>,
+    fields: Option<Map<String, Value>>,
 }
 
 impl NodeEdit {
@@ -27,21 +41,46 @@ impl NodeEdit {
     ///
     /// # Errors
     ///
-    /// Returns [`ValidationError`] when neither value is given, or one breaks the limits
-    /// that apply to a new node.
-    pub fn new(title: Option<String>, body: Option<String>) -> Result<Self, ValidationError> {
-        if title.is_none() && body.is_none() {
+    /// Returns [`ValidationError`] when no value is given, or one breaks the limits that
+    /// apply to a new node.
+    pub fn new(
+        title: Option<String>,
+        body: Option<String>,
+        fields: Option<Map<String, Value>>,
+    ) -> Result<Self, ValidationError> {
+        if title.is_none() && body.is_none() && fields.is_none() {
             return Err(ValidationError::NothingToChange);
         }
         title.as_deref().map(check_title).transpose()?;
         body.as_deref().map(check_body).transpose()?;
-        Ok(Self { title, body })
+        fields.as_ref().map(check_fields).transpose()?;
+        Ok(Self {
+            title,
+            body,
+            fields,
+        })
     }
 
-    /// Title and body after the change, given those before it.
+    /// The new fields, if the change gives any.
     #[must_use]
-    pub fn apply(self, title: String, body: String) -> (String, String) {
-        (self.title.unwrap_or(title), self.body.unwrap_or(body))
+    pub fn fields(&self) -> Option<&Map<String, Value>> {
+        self.fields.as_ref()
+    }
+
+    /// Whether the change gives a title or a body, the text that is embedded.
+    #[must_use]
+    pub fn gives_text(&self) -> bool {
+        self.title.is_some() || self.body.is_some()
+    }
+
+    /// The content after the change, given the content before it.
+    #[must_use]
+    pub fn apply(self, before: Content) -> Content {
+        Content {
+            title: self.title.unwrap_or(before.title),
+            body: self.body.unwrap_or(before.body),
+            fields: self.fields.unwrap_or(before.fields),
+        }
     }
 }
 
@@ -66,6 +105,9 @@ pub struct Version {
     pub summary: VersionSummary,
     /// Full text at that revision.
     pub body: String,
+    /// Extra fields at that revision.
+    #[sqlx(json)]
+    pub fields: Map<String, Value>,
 }
 
 /// What a node was over time.
@@ -85,26 +127,34 @@ mod tests {
 
     #[test]
     fn edit_without_values_is_rejected() {
-        let error: Option<ValidationError> = NodeEdit::new(None, None).err();
+        let error: Option<ValidationError> = NodeEdit::new(None, None, None).err();
 
         assert_eq!(error, Some(ValidationError::NothingToChange));
     }
 
     #[test]
     fn blank_title_is_rejected() {
-        let error: Option<ValidationError> = NodeEdit::new(Some(" ".to_owned()), None).err();
+        let error: Option<ValidationError> = NodeEdit::new(Some(" ".to_owned()), None, None).err();
 
         assert_eq!(error, Some(ValidationError::Blank { field: "title" }));
     }
 
     #[test]
     fn value_left_out_is_kept() {
-        let edit: Option<NodeEdit> = NodeEdit::new(None, Some(String::new())).ok();
+        let edit: Option<NodeEdit> = NodeEdit::new(None, Some(String::new()), None).ok();
+        let before: Content = Content {
+            title: "Old".to_owned(),
+            body: "Body".to_owned(),
+            fields: Map::from_iter([("done".to_owned(), Value::Bool(true))]),
+        };
 
-        let changed: Option<(String, String)> = edit.map(|edit: NodeEdit| -> (String, String) {
-            edit.apply("Old".to_owned(), "Body".to_owned())
-        });
+        let changed: Option<Content> =
+            edit.map(|edit: NodeEdit| -> Content { edit.apply(before.clone()) });
 
-        assert_eq!(changed, Some(("Old".to_owned(), String::new())));
+        let expected: Content = Content {
+            body: String::new(),
+            ..before
+        };
+        assert_eq!(changed, Some(expected));
     }
 }
