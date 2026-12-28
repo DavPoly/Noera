@@ -8,7 +8,8 @@ pub const SERVER_INSTRUCTIONS: &str = "Noera is the user's personal knowledge gr
 before answering from memory about the user's life, work or earlier notes, and call `create_node` \
 when the user asks to remember something. When something saved has changed, use `update_node` \
 instead of saving a second node. Save to-dos and web links with `create_node`: type `todo` \
-(`fields.status`) or `link` (`fields.url`). Every node has a type: `list_types_and_relations` shows them and \
+(`fields.status`) or `link` (`fields.url`). Every node has a type: `list_types_and_relations` \
+shows them and \
 their `fields` schemas, and `define_type` adds one when the user wants a new category. When the \
 user says how two saved things relate, `connect` them, reusing a relationship name that \
 `list_types_and_relations` shows; `disconnect` only when the user asks. Delete only when the user \
@@ -25,7 +26,8 @@ be found later by meaning. Use it only when the user wants something kept. Input
 Markdown if it has sections) and optionally `type` (default \"note\"; `list_types_and_relations` \
 shows the types and `define_type` adds one) and `fields` (an object matching the type's schema, at \
 most 4000 characters as JSON). To-do: type `todo`, `fields` `status` (open, done or dropped) and \
-optional `due` (YYYY, YYYY-MM or YYYY-MM-DD). Web link: type `link`, `fields` `url`. Returns the new node's `id`, `type`, `title`, `revision` and \
+optional `due` (YYYY, YYYY-MM or YYYY-MM-DD). Web link: type `link`, `fields` `url`. Returns the \
+new node's `id`, `type`, `title`, `revision` and \
 `embedding_status` (`state`: `ready`, `pending` or `failed` with a `reason`). Every call saves a \
 new node, even when an identical one exists, so do not retry a call that succeeded. A long body is \
 split into chunks at its headings, short neighbouring sections sharing one, so that `search` can \

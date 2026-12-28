@@ -2,7 +2,7 @@
 
 /// Description of `list_todos`.
 pub const LIST_TODOS_DESCRIPTION: &str = "List to-dos by `status` (default \"open\"), earliest \
-`due` first. Returns at most 500 `todos` and the `total`.";
+`due` first and those without one last. Returns at most 500 `todos` and the `total`.";
 
 #[cfg(test)]
 mod tests {

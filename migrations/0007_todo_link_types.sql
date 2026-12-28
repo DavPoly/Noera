@@ -1,4 +1,5 @@
--- To-dos and web links. A type the user already defined under either name is kept.
+-- To-dos and web links. A type the user already defined under either name is kept, and gets
+-- the schema below only if it has none.
 INSERT INTO node_types (name, description, field_schema)
 VALUES
     ('todo', 'Something to be done', $${
@@ -25,4 +26,5 @@ VALUES
             }
         }
     }$$)
-ON CONFLICT (name) DO NOTHING;
+ON CONFLICT (name) DO UPDATE SET field_schema = EXCLUDED.field_schema
+WHERE node_types.field_schema IS NULL;
