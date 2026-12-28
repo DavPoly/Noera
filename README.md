@@ -14,7 +14,6 @@ so choose one you trust with it.
 - [Docker](https://docs.docker.com/get-started/get-docker/) with Docker Compose, for the database.
   Under WSL2 this can be Docker Desktop with WSL integration turned on, or Docker Engine inside
   WSL.
-- [Rust](https://www.rust-lang.org/tools/install), installed with `rustup`.
 - A network connection for the first setup. It downloads the model
   [`google/embeddinggemma-2`](https://huggingface.co/google/embeddinggemma-2) (about 1.5 GB) from
   Hugging Face. No Hugging Face account or token is needed.
@@ -24,8 +23,10 @@ Install the build tools:
 
 ```sh
 sudo apt update
-sudo apt install build-essential pkg-config libssl-dev git
+sudo apt install build-essential pkg-config libssl-dev git curl
 ```
+
+Then install [Rust](https://www.rust-lang.org/tools/install) with `rustup`.
 
 ## Set up
 
@@ -38,7 +39,8 @@ rustup toolchain install
 cargo install --path . --locked
 ```
 
-This puts the `noera` program in `~/.cargo/bin`. The first build takes several minutes.
+This puts the `noera` program in `~/.cargo/bin`. The first build takes several minutes. If
+`rustup toolchain install` asks for a toolchain name, run `rustup self update` and try again.
 
 ### 2. Start the database
 
@@ -56,8 +58,8 @@ If port 5432 is taken, also `export NOERA_DB_PORT=5433` before `docker compose u
 in `DATABASE_URL`.
 
 The password is set when the database is first created; changing the variable later does not
-change it. In a new shell, export `NOERA_DB_PASSWORD` and `DATABASE_URL` again before you use
-Docker Compose or `noera`. The database starts again with Docker. Your data is in a Docker volume
+change it. In a new shell, export `NOERA_DB_PASSWORD` and `DATABASE_URL` again (and
+`NOERA_DB_PORT`, if you changed it) before you use Docker Compose or `noera`. The database starts again with Docker. Your data is in a Docker volume
 (`noera_noera-data`): `docker compose down` keeps it, `docker compose down -v` erases it.
 
 To use your own Postgres instead, it needs the pgvector extension, and the user in `DATABASE_URL`
@@ -167,8 +169,9 @@ Then restart your client.
 
 - `noera` logs to standard error, which most clients keep in a log file.
 - Both `noera` and `noera setup` need `DATABASE_URL`.
-- The model is kept in `~/.cache/noera`, or where `HF_HOME` or `FASTEMBED_CACHE_DIR` points. If
-  you set one of these for `noera setup`, set it for the client too.
+- The model is kept in `~/.cache/noera`. `HF_HOME`, `FASTEMBED_CACHE_DIR` or `XDG_CACHE_HOME`
+  move it. If you set one of these for `noera setup`, set it in the client's `env` too; through
+  `wsl.exe`, also add its name to `WSLENV`, as in `"DATABASE_URL:HF_HOME"`.
 
 ## License
 
