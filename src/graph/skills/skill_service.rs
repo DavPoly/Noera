@@ -7,8 +7,9 @@ use super::skill_gateway;
 use super::skill_model::{LinkDetails, LinkKey};
 use crate::common::constants::SKILL_TYPE;
 use crate::common::errors::Error;
+use crate::common::transaction::commit_unless_cancelled;
 use crate::graph::node_ends::end_gateway::{self, LockedEnd};
-use crate::graph::node_ends::end_service::{check_ends, finish};
+use crate::graph::node_ends::end_service::check_ends;
 
 /// Operations on skill links. Nothing is saved when a change fails or is cancelled.
 #[derive(Clone)]
@@ -46,6 +47,6 @@ impl SkillService {
             return Err(Error::NotASkill);
         }
         skill_gateway::upsert_link(&mut transaction, key, details).await?;
-        finish(transaction, is_cancelled).await
+        commit_unless_cancelled(transaction, is_cancelled).await
     }
 }
