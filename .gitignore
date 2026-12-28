@@ -3,3 +3,4 @@
 /.claude/temp_worktree
 .env
 .env.*
+.plans/

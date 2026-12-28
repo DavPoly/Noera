@@ -1,6 +1,6 @@
 ## Goal
 
-<!-- What was asked for and why, from the original request. Name the plan file if there is one. -->
+<!-- What was asked for and why, from the original request. -->
 
 ## Acceptance criteria
 
