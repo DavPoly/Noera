@@ -11,19 +11,12 @@ use noera::graph::node_types::type_service::TypeService;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use support::mcp_client::{Client, call, connect, error_text, output};
-
-/// The node that saves a skill with these fields.
-fn skill_node(fields: &Value) -> Value {
-    json!({ "type": "skill", "title": "Rust", "body": "", "fields": fields })
-}
+use support::node_types::{find_type, node_of};
 
 /// The `skill` type as it is stored.
 async fn stored_skill_type(pool: &PgPool) -> NodeType {
     let types: Vec<NodeType> = TypeService::new(pool.clone()).list().await.unwrap();
-    types
-        .into_iter()
-        .find(|node_type: &NodeType| -> bool { node_type.name == "skill" })
-        .unwrap()
+    find_type(&types, "skill").clone()
 }
 
 /// Runs the migration that adds the `skill` type once more.
@@ -37,14 +30,8 @@ async fn rerun_migration(pool: &PgPool) {
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn skill_of_each_kind_is_saved(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
-    check_schema(
-        stored_skill_type(&pool)
-            .await
-            .field_schema
-            .as_ref()
-            .unwrap(),
-    )
-    .unwrap();
+    let skill_type: NodeType = stored_skill_type(&pool).await;
+    check_schema(skill_type.field_schema.as_ref().unwrap()).unwrap();
 
     for fields in [
         json!({ "kind": "technical", "level": 1 }),
@@ -52,7 +39,7 @@ async fn skill_of_each_kind_is_saved(pool: PgPool) {
         json!({ "kind": "spoken_language", "level": 3 }),
         json!({ "kind": "soft" }),
     ] {
-        output(call(&client, "create_node", skill_node(&fields)).await);
+        output(call(&client, "create_node", node_of("skill", &fields)).await);
     }
 }
 
@@ -68,7 +55,7 @@ async fn skill_refuses_bad_fields(pool: PgPool) {
         (json!({ "kind": "tool", "level": 2.5 }), "/level"),
         (json!({ "kind": "tool", "colour": "red" }), "colour"),
     ] {
-        let node: Value = skill_node(&fields);
+        let node: Value = node_of("skill", &fields);
 
         let message: String = error_text(&call(&client, "create_node", node).await);
 

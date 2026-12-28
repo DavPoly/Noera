@@ -3,6 +3,9 @@
 // Not every test crate uses every helper.
 #[allow(dead_code)]
 pub mod mcp_client;
+// Not every test crate uses every helper.
+#[allow(dead_code)]
+pub mod node_types;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

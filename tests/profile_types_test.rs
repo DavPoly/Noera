@@ -11,6 +11,7 @@ use noera::graph::node_types::type_service::TypeService;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use support::mcp_client::{Client, call, connect, error_text, output};
+use support::node_types::{find_type, node_of};
 
 /// A profile type and what the tests save under it.
 struct Profile {
@@ -81,19 +82,6 @@ fn profiles() -> [Profile; 8] {
             date_field: "date",
         },
     ]
-}
-
-/// The type with this name among those listed.
-fn find_type<'types>(types: &'types [NodeType], name: &str) -> &'types NodeType {
-    types
-        .iter()
-        .find(|node_type: &&NodeType| -> bool { node_type.name == name })
-        .unwrap()
-}
-
-/// The node that saves these fields under this type.
-fn node_of(node_type: &str, fields: &Value) -> Value {
-    json!({ "type": node_type, "title": "A", "body": "", "fields": fields })
 }
 
 /// Asks to save a node of this type with these fields, and expects a refusal that says so.
