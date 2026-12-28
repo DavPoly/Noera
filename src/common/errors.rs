@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use super::constants::SKILL_TYPE;
+
 /// Invalid or incomplete settings.
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
@@ -88,6 +90,12 @@ pub enum ValidationError {
     /// A connection whose two ends are one node.
     #[error("a node cannot be connected to itself; give two different nodes")]
     SelfConnection,
+    /// A date that is badly written or not in the calendar.
+    #[error("{field} must be a date that exists, as YYYY, YYYY-MM or YYYY-MM-DD")]
+    InvalidDate {
+        /// Name of the input.
+        field: &'static str,
+    },
     /// A change that names no new value.
     #[error("nothing to change; give `title`, `body` or `fields`")]
     NothingToChange,
@@ -195,6 +203,24 @@ pub enum Error {
          `list_types_and_relations` lists the names"
     )]
     NotConnected,
+    /// The node to link as a skill has another type.
+    #[error(
+        "the `skill_id` node is not a skill; give a node of type `{}`",
+        SKILL_TYPE
+    )]
+    NotASkill,
+    /// The skill is already linked to the node by this relation.
+    #[error(
+        "the skill is already linked to the node this way; nothing was changed; to change the \
+         details, use `update_skill_link`"
+    )]
+    AlreadyLinked,
+    /// There is no such link to change.
+    #[error(
+        "the skill is not linked to the node this way; nothing was changed; `link_skill` links \
+         them"
+    )]
+    NotLinked,
     /// The database rejected a request or could not be reached.
     #[error(
         "database error ({}); check that Postgres is running and `noera setup` has been run",

@@ -26,6 +26,7 @@ use crate::graph::node_service::NodeService;
 use crate::graph::node_types::type_service::TypeService;
 use crate::graph::search_context::context_model::SearchContext;
 use crate::graph::search_context::context_service::SearchContextService;
+use crate::graph::skills::skill_service::SkillService;
 use crate::graph::todos::todo_service::TodoService;
 use crate::graph::versioning::version_service::VersionService;
 use crate::retrieval::embedding::embedder::Embedder;
@@ -39,6 +40,7 @@ pub struct McpToolServer {
     pub(super) type_service: TypeService,
     pub(super) edge_service: EdgeService,
     pub(super) todo_service: TodoService,
+    pub(super) skill_service: SkillService,
     pub(super) embedding_worker: EmbeddingWorker,
     search_context_service: SearchContextService,
 }
@@ -54,6 +56,7 @@ impl McpToolServer {
             type_service: TypeService::new(pool.clone()),
             edge_service: EdgeService::new(pool.clone()),
             todo_service: TodoService::new(pool.clone()),
+            skill_service: SkillService::new(pool.clone()),
             embedding_worker: EmbeddingWorker::new(pool.clone(), Arc::clone(&embedder)),
             search_context_service: SearchContextService::new(pool, embedder),
         }
@@ -179,7 +182,8 @@ pub(super) fn report(tool: &'static str, error: &Error) -> String {
         + Self::version_router()
         + Self::type_router()
         + Self::edge_router()
-        + Self::todo_router())
+        + Self::todo_router()
+        + Self::skill_router())
 )]
 impl ServerHandler for McpToolServer {
     fn get_info(&self) -> ServerConfig {
