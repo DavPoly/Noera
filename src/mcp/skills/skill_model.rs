@@ -25,6 +25,18 @@ pub struct SkillLink {
     pub proof: Option<String>,
 }
 
+/// Input and output of `unlink_skill`.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SkillLinkKey {
+    /// The skill, a UUID.
+    pub skill_id: String,
+    /// The node it relates to, a UUID.
+    pub node_id: String,
+    /// How it relates.
+    pub relation: SkillRelation,
+}
+
 /// Output of `update_skill_link`.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct UpdatedSkillLink {

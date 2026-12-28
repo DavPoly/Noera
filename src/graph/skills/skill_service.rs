@@ -1,4 +1,4 @@
-//! Linking skills and changing the links.
+//! Linking and unlinking skills, and changing the links.
 
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
@@ -24,7 +24,8 @@ impl SkillService {
         Self { pool }
     }
 
-    /// Links a live skill to another live node.
+    /// Links a live skill to another live node, and returns the details of the link.
+    /// Without details, the latest removed link comes back with those it had.
     ///
     /// # Errors
     ///
@@ -33,12 +34,42 @@ impl SkillService {
     pub async fn link(
         &self,
         key: LinkKey,
-        details: &LinkDetails,
+        details: LinkDetails,
+        is_cancelled: impl Fn() -> bool + Send,
+    ) -> Result<LinkDetails, Error> {
+        let mut transaction: Transaction<Postgres> = self.begin_change(key).await?;
+        if details.is_empty()
+            && let Some(restored) = skill_gateway::restore_link(&mut transaction, key).await?
+        {
+            commit_unless_cancelled(transaction, is_cancelled).await?;
+            return Ok(restored);
+        }
+        if !skill_gateway::insert_link(&mut transaction, key, &details).await? {
+            return Err(Error::AlreadyLinked);
+        }
+        commit_unless_cancelled(transaction, is_cancelled).await?;
+        Ok(details)
+    }
+
+    /// Removes a link, whether or not its nodes are deleted. It is kept, marked deleted.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::NotLinked`], [`Error::Cancelled`] or [`Error::Database`].
+    pub async fn unlink(
+        &self,
+        key: LinkKey,
         is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<(), Error> {
-        let mut transaction: Transaction<Postgres> = self.begin_change(key).await?;
-        if !skill_gateway::insert_link(&mut transaction, key, details).await? {
-            return Err(Error::AlreadyLinked);
+        let mut transaction: Transaction<Postgres> = self.pool.begin().await?;
+        // Without this, a concurrent `link` could save a link without details instead of
+        // restoring this one.
+        node_end_gateway::lock_ends(&mut transaction, key.ends()).await?;
+        if skill_gateway::delete_link(&mut transaction, key)
+            .await?
+            .is_none()
+        {
+            return Err(Error::NotLinked);
         }
         commit_unless_cancelled(transaction, is_cancelled).await
     }

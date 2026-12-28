@@ -43,3 +43,25 @@ pub async fn delete_link(
     .fetch_optional(connection)
     .await
 }
+
+/// Brings back the latest removed link and returns its details, unless there is none or
+/// the two are linked this way already.
+pub async fn restore_link(
+    connection: &mut PgConnection,
+    key: LinkKey,
+) -> Result<Option<LinkDetails>, sqlx::Error> {
+    sqlx::query_as(
+        "UPDATE skill_links SET deleted_at = NULL WHERE id = ( \
+         SELECT id FROM skill_links WHERE skill_id = $1 AND node_id = $2 AND relation = $3 \
+         AND deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT 1 \
+         ) AND NOT EXISTS ( \
+         SELECT 1 FROM skill_links WHERE skill_id = $1 AND node_id = $2 AND relation = $3 \
+         AND deleted_at IS NULL \
+         ) RETURNING start_date, end_date, proof",
+    )
+    .bind(key.skill_id)
+    .bind(key.node_id)
+    .bind(key.relation)
+    .fetch_optional(connection)
+    .await
+}
