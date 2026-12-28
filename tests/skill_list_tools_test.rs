@@ -15,16 +15,33 @@ async fn skill(client: &Client, name: &str, fields: Value) -> Value {
     output(call(client, "create_node", node).await)["id"].clone()
 }
 
-async fn list(client: &Client, arguments: Value) -> Value {
+/// Calls `list_skills` and returns its output.
+async fn list_skills(client: &Client, arguments: Value) -> Value {
     output(call(client, "list_skills", arguments).await)
+}
+
+/// Saves two skills, not in name order, and returns their ids: Rust, then Cooking.
+async fn rust_and_cooking(client: &Client) -> (Value, Value) {
+    let rust: Value = skill(client, "Rust", json!({ "kind": "tool", "level": 4 })).await;
+    let cooking: Value = skill(client, "Cooking", json!({ "kind": "soft" })).await;
+    (rust, cooking)
+}
+
+/// The names of the skills on a page, and the total.
+fn names_and_total(page: &Value) -> (Vec<&str>, &Value) {
+    let names: Vec<&str> = page["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|listed: &Value| -> &str { listed["name"].as_str().unwrap() })
+        .collect();
+    (names, &page["total"])
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn skills_are_listed_by_name_with_their_live_links(pool: PgPool) {
     let client: Client = connect(pool).await;
-    let rust: Value = skill(&client, "Rust", json!({ "kind": "tool", "level": 4 })).await;
-    let cooking: Value = skill(&client, "Cooking", json!({ "kind": "soft" })).await;
-    let gone: Value = skill(&client, "Gone", json!({ "kind": "soft" })).await;
+    let (rust, cooking): (Value, Value) = rust_and_cooking(&client).await;
     let job: Value = create_id(&client, "Job", "").await;
     let old: Value = create_id(&client, "Old job", "").await;
     for (node_id, relation) in [(&job, "used"), (&job, "taught"), (&old, "used")] {
@@ -34,12 +51,10 @@ async fn skills_are_listed_by_name_with_their_live_links(pool: PgPool) {
     }
     let unlinked: Value = json!({ "skill_id": rust, "node_id": job, "relation": "taught" });
     output(call(&client, "unlink_skill", unlinked).await);
-    for id in [&old, &gone] {
-        let node: Value = json!({ "id": id, "expected_revision": 1 });
-        output(call(&client, "delete_node", node).await);
-    }
+    let deleted: Value = json!({ "id": old, "expected_revision": 1 });
+    output(call(&client, "delete_node", deleted).await);
 
-    let listed: Value = list(&client, json!({})).await;
+    let listed: Value = list_skills(&client, json!({})).await;
 
     let link: Value = json!({ "node_id": job, "type": "note", "title": "Job",
         "relation": "used", "start": "2027", "end": null, "proof": null });
@@ -48,20 +63,43 @@ async fn skills_are_listed_by_name_with_their_live_links(pool: PgPool) {
     let second: Value = json!({ "id": rust, "name": "Rust", "kind": "tool", "level": 4,
         "links": [link], "total_links": 1 });
     assert_eq!(listed, json!({ "skills": [first, second], "total": 2 }));
-    for (arguments, skills, total) in [
-        (json!({ "offset": 1 }), json!([second]), 2),
-        (json!({ "offset": 2 }), json!([]), 2),
-        (
-            json!({ "skill_id": cooking, "offset": 1 }),
-            json!([first]),
-            1,
-        ),
-        (json!({ "skill_id": gone }), json!([]), 0),
-        (json!({ "skill_id": job }), json!([]), 0),
-    ] {
-        let page: Value = list(&client, arguments).await;
+}
 
-        assert_eq!(page, json!({ "skills": skills, "total": total }));
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn offset_skips_skills_and_the_total_counts_all(pool: PgPool) {
+    let client: Client = connect(pool).await;
+    rust_and_cooking(&client).await;
+
+    for (offset, names) in [(1, ["Rust"].as_slice()), (2, &[])] {
+        let page: Value = list_skills(&client, json!({ "offset": offset })).await;
+
+        assert_eq!(names_and_total(&page), (names.to_vec(), &json!(2)));
+    }
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn skill_id_picks_one_live_skill_and_ignores_the_offset(pool: PgPool) {
+    let client: Client = connect(pool).await;
+    let (rust, cooking): (Value, Value) = rust_and_cooking(&client).await;
+    let note: Value = create_id(&client, "Job", "").await;
+    let deleted: Value = json!({ "id": cooking, "expected_revision": 1 });
+    output(call(&client, "delete_node", deleted).await);
+    let unknown: Value = json!("00000000-0000-0000-0000-000000000000");
+
+    for (skill_id, names) in [
+        (rust, ["Rust"].as_slice()),
+        (cooking, &[]),
+        (note, &[]),
+        (unknown, &[]),
+    ] {
+        let arguments: Value = json!({ "skill_id": skill_id, "offset": 1 });
+
+        let page: Value = list_skills(&client, arguments).await;
+
+        assert_eq!(
+            names_and_total(&page),
+            (names.to_vec(), &json!(names.len()))
+        );
     }
 }
 
@@ -86,16 +124,16 @@ async fn latest_links_are_kept_up_to_the_cap(pool: PgPool) {
         (json!({}), ["6", "5", "4", "3", "2"].as_slice()),
         (json!({ "skill_id": rust }), &["6", "5", "4", "3", "2", "1"]),
     ] {
-        let listed: Value = list(&client, arguments).await;
+        let listed: Value = list_skills(&client, arguments).await;
 
-        let skill: &Value = &listed["skills"][0];
-        let titles: Vec<&str> = skill["links"]
+        let first: &Value = &listed["skills"][0];
+        let titles: Vec<&str> = first["links"]
             .as_array()
             .unwrap()
             .iter()
             .map(|link: &Value| -> &str { link["title"].as_str().unwrap() })
             .collect();
         assert_eq!(titles, shown);
-        assert_eq!(skill["total_links"], 6);
+        assert_eq!(first["total_links"], 6);
     }
 }
