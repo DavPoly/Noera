@@ -11,6 +11,7 @@ use super::version_gateway;
 use super::version_model::{Content, History, NodeEdit, Target, Version, VersionSummary};
 use crate::common::errors::Error;
 use crate::graph::chunks::chunk_service;
+use crate::graph::embedding_jobs::worker_gateway;
 use crate::graph::fields::field_validation;
 use crate::graph::node_gateway;
 use crate::graph::node_model::Node;
@@ -57,7 +58,7 @@ impl VersionService {
     }
 
     /// Replaces the values that the edit gives. Chunks are replaced only when it gives a
-    /// title or a body.
+    /// title or a body; kept chunks that failed to embed are tried again.
     ///
     /// # Errors
     ///
@@ -251,9 +252,13 @@ impl VersionService {
             Change::Rewrite { content, chunks } => (content, chunks),
         };
         let saved: Node = version_gateway::rewrite_node(connection, target.id, &content).await?;
-        if let Some(chunks) = chunks {
-            let model: &str = self.embedder.model_name();
-            chunk_service::replace_chunks(connection, target.id, chunks, model).await?;
+        match chunks {
+            Some(chunks) => {
+                let model: &str = self.embedder.model_name();
+                chunk_service::replace_chunks(connection, target.id, chunks, model).await?;
+            }
+            // Editing retries what failed, also when the chunks are kept.
+            None => worker_gateway::clear_node_failures(connection, target.id).await?,
         }
         Ok(saved)
     }

@@ -5,9 +5,13 @@
 
 mod support;
 
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use support::mcp_client::{Client, call, connect, create_id, error_text, output};
+use support::{SwitchEmbedder, embed_with};
 
 fn task_schema() -> Value {
     json!({
@@ -104,6 +108,30 @@ async fn fields_alone_are_replaced_and_the_chunks_are_kept(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(usize::try_from(kept).unwrap(), before.len());
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn edit_of_fields_alone_retries_a_failed_embedding(pool: PgPool) {
+    let client: Client = connect_with_tasks(pool.clone()).await;
+    let id: Value = create_task(&client).await;
+    let embedder: Arc<SwitchEmbedder> = Arc::default();
+    embedder.0.store(true, Ordering::SeqCst);
+    embed_with(&pool, embedder.clone()).await;
+    assert_eq!(
+        read(&client, &id).await["embedding_status"]["state"],
+        "failed"
+    );
+    let edit: Value = json!({ "id": id, "expected_revision": 1, "fields": { "done": true } });
+
+    let updated: Value = output(call(&client, "update_node", edit).await);
+
+    assert_eq!(updated["embedding_status"]["state"], "pending");
+    embedder.0.store(false, Ordering::SeqCst);
+    embed_with(&pool, embedder).await;
+    assert_eq!(
+        read(&client, &id).await["embedding_status"]["state"],
+        "ready"
+    );
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
