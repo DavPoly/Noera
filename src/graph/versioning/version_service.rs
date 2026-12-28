@@ -71,7 +71,7 @@ impl VersionService {
         edit: NodeEdit,
         mut is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<Node, Error> {
-        let current: Node = self.live_node(target).await?;
+        let current: Node = self.fetch_editable_node(target).await?;
         if let Some(fields) = edit.fields() {
             let node_type: Option<NodeType> =
                 type_gateway::find_type(&self.pool, &current.node_type).await?;
@@ -106,7 +106,7 @@ impl VersionService {
         revision: i32,
         mut is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<Node, Error> {
-        let current: Node = self.live_node(target).await?;
+        let current: Node = self.fetch_editable_node(target).await?;
         if revision >= target.expected_revision {
             return Err(Error::RevisionNotFound);
         }
@@ -184,8 +184,8 @@ impl VersionService {
         })
     }
 
-    /// The node, provided it can be rewritten; refuses early, before any checking.
-    async fn live_node(&self, target: Target) -> Result<Node, Error> {
+    /// Reads the node; refuses one that is missing, deleted or past the expected revision.
+    async fn fetch_editable_node(&self, target: Target) -> Result<Node, Error> {
         let node: Node = node_gateway::find_node(&self.pool, target.id)
             .await?
             .ok_or(Error::NodeNotFound)?;
