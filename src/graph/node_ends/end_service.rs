@@ -1,6 +1,5 @@
-//! The checks and the commit of a change that joins two nodes.
+//! Checks of the two ends of a change.
 
-use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::end_gateway::LockedEnd;
@@ -20,15 +19,4 @@ pub fn check_ends(ends: [(&'static str, Uuid); 2], found: &[LockedEnd]) -> Resul
         }
     }
     Ok(())
-}
-
-/// Commits, unless the caller gave up: dropping the transaction rolls it back.
-pub async fn finish(
-    transaction: Transaction<'_, Postgres>,
-    is_cancelled: impl Fn() -> bool + Send,
-) -> Result<(), Error> {
-    if is_cancelled() {
-        return Err(Error::Cancelled);
-    }
-    Ok(transaction.commit().await?)
 }

@@ -6,8 +6,9 @@ use uuid::Uuid;
 use super::edge_gateway;
 use super::edge_model::{ConnectionKey, Neighbor, NeighborRequest, Neighborhood, Note};
 use crate::common::errors::Error;
+use crate::common::transaction::commit_unless_cancelled;
 use crate::graph::node_ends::end_gateway::{self, LockedEnd};
-use crate::graph::node_ends::end_service::{check_ends, finish};
+use crate::graph::node_ends::end_service::check_ends;
 use crate::graph::node_gateway;
 use crate::graph::node_model::Node;
 
@@ -51,13 +52,13 @@ impl EdgeService {
         if note.is_none()
             && let Some(restored) = edge_gateway::restore_edge(&mut transaction, &key).await?
         {
-            finish(transaction, is_cancelled).await?;
+            commit_unless_cancelled(transaction, is_cancelled).await?;
             return Ok(restored.note);
         }
         if !edge_gateway::insert_edge(&mut transaction, &key, note.as_ref()).await? {
             return Err(Error::AlreadyConnected);
         }
-        finish(transaction, is_cancelled).await?;
+        commit_unless_cancelled(transaction, is_cancelled).await?;
         Ok(note.map(|note: Note| -> String { note.as_str().to_owned() }))
     }
 
@@ -79,7 +80,7 @@ impl EdgeService {
         if !edge_gateway::delete_edge(&mut transaction, &key).await? {
             return Err(Error::NotConnected);
         }
-        finish(transaction, is_cancelled).await
+        commit_unless_cancelled(transaction, is_cancelled).await
     }
 
     /// The live nodes connected to a live node within the requested number of steps. A
