@@ -88,6 +88,12 @@ pub enum ValidationError {
     /// A connection whose two ends are one node.
     #[error("a node cannot be connected to itself; give two different nodes")]
     SelfConnection,
+    /// A date that is badly written or not in the calendar.
+    #[error("{field} must be a date that exists, as YYYY, YYYY-MM or YYYY-MM-DD")]
+    InvalidDate {
+        /// Name of the input.
+        field: &'static str,
+    },
     /// A change that names no new value.
     #[error("nothing to change; give `title`, `body` or `fields`")]
     NothingToChange,
@@ -195,6 +201,12 @@ pub enum Error {
          `list_types_and_relations` lists the names"
     )]
     NotConnected,
+    /// The node to link as a skill has another type.
+    #[error("the `skill_id` node is not a skill; give a node of type `skill`")]
+    NotASkill,
+    /// There is no such link to remove.
+    #[error("the skill is not linked to the node this way; check the ids and the relation")]
+    NotLinked,
     /// The database rejected a request or could not be reached.
     #[error(
         "database error ({}); check that Postgres is running and `noera setup` has been run",
