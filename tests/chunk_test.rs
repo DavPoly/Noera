@@ -16,7 +16,7 @@ use noera::graph::versioning::version_model::{NodeEdit, Target};
 use noera::graph::versioning::version_service::VersionService;
 use noera::retrieval::embedding::embedder::Embedder;
 use sqlx::PgPool;
-use support::{WordEmbedder, embed_with, long_text};
+use support::{WordEmbedder, embed_with, long_section, long_text};
 use uuid::Uuid;
 
 /// Ordinal, heading path and content.
@@ -83,7 +83,7 @@ fn long_trip() -> (String, [String; 3]) {
     let filler: String = long_text();
     let sections: [String; 3] = [
         filler.clone(),
-        format!("# Trip\n\n{filler}"),
+        long_section("Trip"),
         format!("## Food\n\n{filler}"),
     ];
     (sections.join("\n\n"), sections)
