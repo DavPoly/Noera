@@ -4,6 +4,7 @@ pub mod chunks;
 pub mod edges;
 pub mod embedding_jobs;
 pub mod embedding_status;
+pub mod fields;
 pub mod node_constants;
 pub mod node_gateway;
 pub mod node_model;
