@@ -2,6 +2,7 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use uuid::Uuid;
 
 use super::skill_constants::MAX_PROOF_CHARS;
@@ -97,10 +98,110 @@ impl LinkDetails {
             .transpose()?;
         Ok(Self { start, end, proof })
     }
+}
 
-    /// The proof as it is saved.
+/// The sorts of skill that the built-in `skill` type allows.
+#[derive(Debug, Clone, Copy, Serialize, JsonSchema, sqlx::Type)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline)]
+pub enum SkillKind {
+    /// Know-how of a field.
+    Technical,
+    /// Use of a tool.
+    Tool,
+    /// A language one speaks.
+    SpokenLanguage,
+    /// A way of working with people.
+    Soft,
+}
+
+impl SkillKind {
+    /// Every kind.
+    pub const ALL: [Self; 4] = [
+        Self::Technical,
+        Self::Tool,
+        Self::SpokenLanguage,
+        Self::Soft,
+    ];
+
+    /// The kind as the `fields` of a skill store it.
     #[must_use]
-    pub fn proof(&self) -> Option<&str> {
-        self.proof.as_deref()
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Technical => "technical",
+            Self::Tool => "tool",
+            Self::SpokenLanguage => "spoken_language",
+            Self::Soft => "soft",
+        }
+    }
+}
+
+/// A link as listed under its skill.
+#[derive(Debug, Serialize, JsonSchema, sqlx::FromRow)]
+pub struct ListedLink {
+    /// The node the skill relates to.
+    pub node_id: String,
+    /// Kind of that node.
+    #[serde(rename = "type")]
+    pub node_type: String,
+    /// Name of that node.
+    pub title: String,
+    /// How the skill relates to it.
+    pub relation: SkillRelation,
+    /// When it held and what shows it.
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub details: LinkDetails,
+}
+
+/// A skill and its links.
+#[derive(Debug, Serialize, JsonSchema, sqlx::FromRow)]
+pub struct ListedSkill {
+    /// Identifier of the node.
+    pub id: String,
+    /// Name of the skill.
+    pub name: String,
+    /// What sort of skill it is; null when none of these is stored.
+    pub kind: Option<SkillKind>,
+    /// From 1, a beginner, to 5, an expert.
+    // Any JSON: a `skill` type that the user defined keeps its own schema.
+    pub level: Option<Value>,
+    /// Links to live nodes, the latest first, up to the cap.
+    #[sqlx(skip)]
+    pub links: Vec<ListedLink>,
+    /// How many links there are, including those left out.
+    #[sqlx(skip)]
+    pub total_links: i64,
+}
+
+/// One page of skills.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct SkillList {
+    /// The skills, by name.
+    pub skills: Vec<ListedSkill>,
+    /// How many skills match, including those on other pages.
+    pub total: i64,
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    #[test]
+    fn every_kind_is_listed_under_its_serde_name() {
+        // The schema lists every name of the type, so a variant missing from `ALL` shows.
+        let schema: Value = json!(schemars::schema_for!(SkillKind));
+        let names: Vec<&str> = schema["oneOf"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|variant: &Value| -> Option<&str> { variant["const"].as_str() })
+            .collect();
+
+        assert_eq!(names, SkillKind::ALL.map(SkillKind::as_str), "{schema}");
+        assert_eq!(json!(names), json!(SkillKind::ALL));
     }
 }

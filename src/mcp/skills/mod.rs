@@ -1,4 +1,4 @@
-//! The tools that link and unlink skills, and change the links.
+//! The tools that list skills, and link, unlink, restore and change their links.
 
 pub mod skill_constants;
 pub mod skill_model;
