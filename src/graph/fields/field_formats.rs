@@ -34,7 +34,7 @@ fn digits(part: &str, length: usize) -> Option<u32> {
 }
 
 /// Whether the text is a well-formed `http` or `https` URL with a host and no spaces.
-pub fn is_web_url(text: &str) -> bool {
+pub(super) fn is_web_url(text: &str) -> bool {
     // The parser drops some of these silently instead of refusing them.
     let has_space: bool = text
         .chars()
