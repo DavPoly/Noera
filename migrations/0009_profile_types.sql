@@ -1,5 +1,5 @@
 -- Profile types. A type the user already defined under one of these names is kept, and gets
--- the schema below only if it has none. A date without `end` is ongoing.
+-- the schema below only if it has none. An entry without `end` is ongoing.
 INSERT INTO node_types (name, description, field_schema)
 SELECT
     profile.name,
@@ -15,6 +15,7 @@ FROM (
         '{"type": "string", "maxLength": 200}'::jsonb AS text,
         date,
         date || '{"description": "Left out while ongoing"}' AS end_date,
+        '{"type": "string", "minLength": 1, "maxLength": 200}'::jsonb AS required_text,
         $${
             "type": "string",
             "format": "web-url",
@@ -36,7 +37,7 @@ CROSS JOIN LATERAL (
             'A job or position the user holds or held; no `end` means ongoing',
             '["organization"]'::jsonb,
             jsonb_build_object(
-                'organization', field.text, 'role', field.text, 'location', field.text,
+                'organization', field.required_text, 'role', field.text, 'location', field.text,
                 'start', field.date, 'end', field.end_date
             )
         ),
@@ -45,7 +46,7 @@ CROSS JOIN LATERAL (
             'Studies at a school or university; no `end` means ongoing',
             '["institution"]',
             jsonb_build_object(
-                'institution', field.text, 'degree', field.text,
+                'institution', field.required_text, 'degree', field.text,
                 'field_of_study', field.text, 'start', field.date, 'end', field.end_date
             )
         ),
@@ -63,7 +64,7 @@ CROSS JOIN LATERAL (
             'A certificate or licence the user earned',
             '["issuer"]',
             jsonb_build_object(
-                'issuer', field.text, 'issued', field.date,
+                'issuer', field.required_text, 'issued', field.date,
                 'expires', field.date, 'url', field.url
             )
         ),
@@ -72,7 +73,7 @@ CROSS JOIN LATERAL (
             'Unpaid work for an organization or cause; no `end` means ongoing',
             '["organization"]',
             jsonb_build_object(
-                'organization', field.text, 'role', field.text,
+                'organization', field.required_text, 'role', field.text,
                 'start', field.date, 'end', field.end_date
             )
         ),
@@ -90,10 +91,16 @@ CROSS JOIN LATERAL (
         ),
         (
             'personal_history',
-            'An event or period of the user''s life that no other type covers; no `end` '
-            'means ongoing',
+            'An event or period of the user''s life that no other type covers: `date` for a '
+            'one-time event, `start` and `end` for a period, ongoing without `end`',
             '[]',
-            jsonb_build_object('place', field.text, 'start', field.date, 'end', field.end_date)
+            jsonb_build_object(
+                'place', field.text,
+                'date', field.date || '{"description": "When a one-time event happened"}',
+                'start', field.date || '{"description": "When a period began"}',
+                'end', field.date
+                    || '{"description": "When a period ended; left out while ongoing"}'
+            )
         )
 ) AS profile (name, description, required, properties)
 ON CONFLICT (name) DO UPDATE SET field_schema = EXCLUDED.field_schema

@@ -12,58 +12,81 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use support::mcp_client::{Client, call, connect, error_text, output};
 
-/// Each profile type with fields that use all it takes, its required field and a date field.
-fn profiles() -> [(&'static str, Value, Option<&'static str>, &'static str); 8] {
+/// A profile type and what the tests save under it.
+struct Profile {
+    name: &'static str,
+    /// Fields that use all the type takes.
+    fields: Value,
+    required: Option<&'static str>,
+    date_field: &'static str,
+}
+
+/// Every profile type.
+fn profiles() -> [Profile; 8] {
     [
-        (
-            "work",
-            json!({ "organization": "Acme", "role": "Engineer", "location": "Oslo",
-                    "start": "2020-03", "end": "2022-05-31" }),
-            Some("organization"),
-            "start",
-        ),
-        (
-            "education",
-            json!({ "institution": "NTNU", "degree": "MSc", "field_of_study": "Physics",
-                    "start": "2014", "end": "2019-06" }),
-            Some("institution"),
-            "end",
-        ),
-        (
-            "project",
-            json!({ "role": "Author", "url": "https://a.example", "start": "2025",
-                    "end": "2026" }),
-            None,
-            "start",
-        ),
-        (
-            "certification",
-            json!({ "issuer": "ISC2", "issued": "2024-01-15", "expires": "2027-01",
-                    "url": "https://a.example/c" }),
-            Some("issuer"),
-            "expires",
-        ),
-        (
-            "volunteering",
-            json!({ "organization": "Red Cross", "role": "Driver", "start": "2021",
-                    "end": "2023" }),
-            Some("organization"),
-            "end",
-        ),
-        (
-            "achievement",
-            json!({ "date": "2024-02-29", "awarded_by": "City" }),
-            None,
-            "date",
-        ),
-        ("hobby", json!({ "since": "2010" }), None, "since"),
-        (
-            "personal_history",
-            json!({ "place": "Bergen", "start": "1990", "end": "2008" }),
-            None,
-            "start",
-        ),
+        Profile {
+            name: "work",
+            fields: json!({ "organization": "Acme", "role": "Engineer", "location": "Oslo",
+                            "start": "2020-03", "end": "2022-05-31" }),
+            required: Some("organization"),
+            date_field: "start",
+        },
+        Profile {
+            name: "education",
+            fields: json!({ "institution": "NTNU", "degree": "MSc", "field_of_study": "Physics",
+                            "start": "2014", "end": "2019-06" }),
+            required: Some("institution"),
+            date_field: "end",
+        },
+        Profile {
+            name: "project",
+            fields: json!({ "role": "Author", "url": "https://a.example", "start": "2025",
+                            "end": "2026" }),
+            required: None,
+            date_field: "start",
+        },
+        Profile {
+            name: "certification",
+            fields: json!({ "issuer": "ISC2", "issued": "2024-01-15", "expires": "2027-01",
+                            "url": "https://a.example/c" }),
+            required: Some("issuer"),
+            date_field: "expires",
+        },
+        Profile {
+            name: "volunteering",
+            fields: json!({ "organization": "Red Cross", "role": "Driver", "start": "2021",
+                            "end": "2023" }),
+            required: Some("organization"),
+            date_field: "end",
+        },
+        Profile {
+            name: "achievement",
+            fields: json!({ "date": "2024-02-29", "awarded_by": "City" }),
+            required: None,
+            date_field: "date",
+        },
+        Profile {
+            name: "hobby",
+            fields: json!({ "since": "2010" }),
+            required: None,
+            date_field: "since",
+        },
+        Profile {
+            name: "personal_history",
+            fields: json!({ "place": "Bergen", "date": "1999-05", "start": "1990",
+                            "end": "2008" }),
+            required: None,
+            date_field: "date",
+        },
     ]
+}
+
+/// The type with this name among those listed.
+fn find_type<'types>(types: &'types [NodeType], name: &str) -> &'types NodeType {
+    types
+        .iter()
+        .find(|node_type: &&NodeType| -> bool { node_type.name == name })
+        .unwrap()
 }
 
 /// Asks to save a node of this type with these fields, and expects a refusal that says so.
@@ -80,11 +103,8 @@ async fn profile_type_accepts_all_its_fields(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
     let types: Vec<NodeType> = TypeService::new(pool).list().await.unwrap();
 
-    for (name, fields, _, _) in profiles() {
-        let seeded: &NodeType = types
-            .iter()
-            .find(|node_type: &&NodeType| -> bool { node_type.name == name })
-            .unwrap();
+    for Profile { name, fields, .. } in profiles() {
+        let seeded: &NodeType = find_type(&types, name);
         check_schema(seeded.field_schema.as_ref().unwrap()).unwrap();
         let node: Value = json!({ "type": name, "title": "A", "body": "", "fields": fields });
 
@@ -96,19 +116,38 @@ async fn profile_type_accepts_all_its_fields(pool: PgPool) {
 async fn profile_type_refuses_bad_fields(pool: PgPool) {
     let client: Client = connect(pool).await;
 
-    for (name, full, required, date) in profiles() {
+    for Profile {
+        name,
+        fields: full,
+        required,
+        date_field,
+    } in profiles()
+    {
         if let Some(required) = required {
+            let mut empty: Value = full.clone();
+            empty[required] = json!("");
+            assert_refused(&client, name, empty, required).await;
             let mut fields: Value = full.clone();
             fields.as_object_mut().unwrap().remove(required);
             assert_refused(&client, name, fields, required).await;
         }
         let mut impossible: Value = full.clone();
-        impossible[date] = json!("2027-02-31");
-        assert_refused(&client, name, impossible, date).await;
+        impossible[date_field] = json!("2027-02-31");
+        assert_refused(&client, name, impossible, date_field).await;
         let mut unknown: Value = full;
         unknown["colour"] = json!("red");
         assert_refused(&client, name, unknown, "colour").await;
     }
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn one_time_event_is_saved_with_only_a_date(pool: PgPool) {
+    let client: Client = connect(pool).await;
+    let event: Value = json!({
+        "type": "personal_history", "title": "A", "body": "", "fields": { "date": "1999-05-17" }
+    });
+
+    output(call(&client, "create_node", event).await);
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
@@ -146,11 +185,8 @@ async fn migration_keeps_a_type_of_the_user(pool: PgPool) {
         .unwrap();
 
     let types: Vec<NodeType> = TypeService::new(pool).list().await.unwrap();
-    for (name, _, _, _) in profiles() {
-        let kept: &NodeType = types
-            .iter()
-            .find(|node_type: &&NodeType| -> bool { node_type.name == name })
-            .unwrap();
+    for Profile { name, .. } in profiles() {
+        let kept: &NodeType = find_type(&types, name);
         assert_eq!(kept.description, "Mine", "{name}");
         let schema: &Value = kept.field_schema.as_ref().unwrap();
         assert_eq!(*schema == own_schema, name == "hobby", "{name}");
