@@ -204,9 +204,6 @@ pub enum Error {
     /// The node to link as a skill has another type.
     #[error("the `skill_id` node is not a skill; give a node of type `skill`")]
     NotASkill,
-    /// There is no such link to remove.
-    #[error("the skill is not linked to the node this way; check the ids and the relation")]
-    NotLinked,
     /// The database rejected a request or could not be reached.
     #[error(
         "database error ({}); check that Postgres is running and `noera setup` has been run",

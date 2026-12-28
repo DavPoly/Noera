@@ -90,7 +90,6 @@ async fn every_tool_publishes_a_description_and_schemas(pool: PgPool) {
             "restore_node",
             "revert_node",
             "search",
-            "unlink_skill",
             "update_node"
         ]
     );
@@ -117,7 +116,6 @@ async fn every_tool_publishes_a_description_and_schemas(pool: PgPool) {
             "disconnect",
             "link_skill",
             "revert_node",
-            "unlink_skill",
             "update_node"
         ]
     );

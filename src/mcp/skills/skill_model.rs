@@ -1,4 +1,4 @@
-//! Inputs of the skill tools, which are also their outputs.
+//! Input of the skill tool, which is also its output.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -23,16 +23,4 @@ pub struct SkillLink {
     /// What shows it. Must not be blank.
     #[schemars(length(min = 1, max = MAX_PROOF_CHARS))]
     pub proof: Option<String>,
-}
-
-/// Input and output of `unlink_skill`.
-#[derive(Debug, Deserialize, Serialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SkillLinkKey {
-    /// The skill, a UUID.
-    pub skill_id: String,
-    /// The node it relates to, a UUID.
-    pub node_id: String,
-    /// How it relates.
-    pub relation: SkillRelation,
 }

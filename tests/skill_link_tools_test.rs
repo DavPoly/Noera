@@ -1,4 +1,4 @@
-//! The tools that link and unlink skills, driven through an MCP client.
+//! The tool that links skills, driven through an MCP client.
 
 // A failed expectation is how a test fails.
 #![allow(clippy::unwrap_used)]
@@ -36,11 +36,13 @@ async fn linking_again_replaces_the_details_and_restores_the_link(pool: PgPool) 
     first["proof"] = json!(" shipped it ");
 
     let linked: Value = output(call(&client, "link_skill", first.clone()).await);
-    let unlinked: Value = output(call(&client, "unlink_skill", key.clone()).await);
 
     first["proof"] = json!("shipped it");
-    assert_eq!((linked, unlinked), (first, key.clone()));
-    assert!(stored(&pool).await.3);
+    assert_eq!(linked, first);
+    sqlx::query("UPDATE skill_links SET deleted_at = now()")
+        .execute(&pool)
+        .await
+        .unwrap();
     let mut second: Value = key.clone();
     second["end"] = json!("2028-02-29");
 
@@ -91,8 +93,6 @@ async fn only_a_live_skill_is_linked_to_a_live_node(pool: PgPool) {
     let message: String = error_text(&call(&client, "link_skill", not_a_skill).await);
 
     assert!(message.contains("not a skill"), "{message}");
-    let message: String = error_text(&call(&client, "unlink_skill", key.clone()).await);
-    assert!(message.contains("not linked"), "{message}");
     let node: Value = json!({ "id": key["node_id"], "expected_revision": 1 });
     output(call(&client, "delete_node", node).await);
     let message: String = error_text(&call(&client, "link_skill", key).await);

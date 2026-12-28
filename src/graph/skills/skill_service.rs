@@ -1,4 +1,4 @@
-//! Linking and unlinking skills.
+//! Linking skills.
 
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
@@ -47,23 +47,6 @@ impl SkillService {
             return Err(Error::NotASkill);
         }
         skill_gateway::upsert_link(&mut transaction, key, details).await?;
-        finish(transaction, is_cancelled).await
-    }
-
-    /// Removes a link, whether or not its nodes are deleted. It is kept, marked deleted.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Error::NotLinked`], [`Error::Cancelled`] or [`Error::Database`].
-    pub async fn unlink(
-        &self,
-        key: LinkKey,
-        is_cancelled: impl Fn() -> bool + Send,
-    ) -> Result<(), Error> {
-        let mut transaction: Transaction<Postgres> = self.pool.begin().await?;
-        if !skill_gateway::delete_link(&mut transaction, key).await? {
-            return Err(Error::NotLinked);
-        }
         finish(transaction, is_cancelled).await
     }
 }
