@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::edge_constants::{MAX_DEPTH, MAX_NOTE_CHARS};
 use crate::common::errors::ValidationError;
-use crate::common::validation::{check_name, check_text};
+use crate::common::validation::{check_name, check_trimmed};
 
 /// What tells one connection from another: its two ends and its relation.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -126,12 +126,7 @@ impl Note {
     /// Returns [`ValidationError`] when the trimmed note is blank, longer than
     /// [`MAX_NOTE_CHARS`] or holds a NUL character.
     pub fn new(text: &str) -> Result<Self, ValidationError> {
-        let text: &str = text.trim();
-        if text.is_empty() {
-            return Err(ValidationError::Blank { field: "note" });
-        }
-        check_text("note", text, MAX_NOTE_CHARS)?;
-        Ok(Self(text.to_owned()))
+        check_trimmed("note", text, MAX_NOTE_CHARS).map(Self)
     }
 
     pub(super) fn as_str(&self) -> &str {
