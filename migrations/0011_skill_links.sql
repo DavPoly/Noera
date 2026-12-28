@@ -10,6 +10,8 @@ CREATE TABLE skill_links (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     deleted_at timestamptz,
-    CHECK (skill_id <> node_id),
-    UNIQUE (skill_id, node_id, relation)
+    CHECK (skill_id <> node_id)
 );
+
+CREATE UNIQUE INDEX skill_links_linked ON skill_links (skill_id, node_id, relation)
+    WHERE deleted_at IS NULL;

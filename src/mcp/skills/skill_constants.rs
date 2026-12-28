@@ -3,8 +3,8 @@
 /// Description of `link_skill`.
 pub const LINK_SKILL_DESCRIPTION: &str = "Record that the user used, learned or taught a skill \
 through a saved node, such as a job or a project. `skill_id` is a node of type `skill`. Optional \
-`start` and `end` (YYYY, YYYY-MM or YYYY-MM-DD) and `proof` (1 to 500 characters). Calling again \
-with the same ids and `relation` replaces all three, clearing those left out.";
+`start` and `end` (YYYY, YYYY-MM or YYYY-MM-DD) and `proof` (1 to 500 characters). Fails without \
+changing anything when they are already linked with this `relation`.";
 
 #[cfg(test)]
 mod tests {

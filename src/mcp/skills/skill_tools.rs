@@ -15,7 +15,7 @@ use crate::mcp::mcp_tool_server::{McpToolServer, parse_end, report};
 impl McpToolServer {
     #[tool(
         description = LINK_SKILL_DESCRIPTION,
-        annotations(read_only_hint = false, destructive_hint = true, open_world_hint = false)
+        annotations(read_only_hint = false, destructive_hint = false, open_world_hint = false)
     )]
     async fn link_skill(
         &self,

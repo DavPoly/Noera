@@ -24,12 +24,12 @@ impl SkillService {
         Self { pool }
     }
 
-    /// Links a live skill to another live node, or replaces the details of that link.
+    /// Links a live skill to another live node.
     ///
     /// # Errors
     ///
     /// Returns [`Error::MissingEnd`], [`Error::DeletedEnd`], [`Error::NotASkill`],
-    /// [`Error::Cancelled`] or [`Error::Database`].
+    /// [`Error::AlreadyLinked`], [`Error::Cancelled`] or [`Error::Database`].
     pub async fn link(
         &self,
         key: LinkKey,
@@ -45,7 +45,9 @@ impl SkillService {
         }) {
             return Err(Error::NotASkill);
         }
-        skill_gateway::upsert_link(&mut transaction, key, details).await?;
+        if !skill_gateway::insert_link(&mut transaction, key, details).await? {
+            return Err(Error::AlreadyLinked);
+        }
         commit_unless_cancelled(transaction, is_cancelled).await
     }
 }

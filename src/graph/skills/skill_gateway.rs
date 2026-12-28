@@ -4,18 +4,16 @@ use sqlx::PgConnection;
 
 use super::skill_model::{LinkDetails, LinkKey};
 
-/// Saves a link, or replaces the details of the same one.
-pub async fn upsert_link(
+/// Inserts a link unless the two are linked this way already, and says whether it did.
+pub async fn insert_link(
     connection: &mut PgConnection,
     key: LinkKey,
     details: &LinkDetails,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
+) -> Result<bool, sqlx::Error> {
+    let inserted: u64 = sqlx::query(
         "INSERT INTO skill_links (skill_id, node_id, relation, start_date, end_date, proof) \
          VALUES ($1, $2, $3, $4, $5, $6) \
-         ON CONFLICT (skill_id, node_id, relation) DO UPDATE SET \
-         start_date = EXCLUDED.start_date, end_date = EXCLUDED.end_date, \
-         proof = EXCLUDED.proof, updated_at = now(), deleted_at = NULL",
+         ON CONFLICT (skill_id, node_id, relation) WHERE deleted_at IS NULL DO NOTHING",
     )
     .bind(key.skill_id)
     .bind(key.node_id)
@@ -24,6 +22,7 @@ pub async fn upsert_link(
     .bind(&details.end)
     .bind(&details.proof)
     .execute(connection)
-    .await?;
-    Ok(())
+    .await?
+    .rows_affected();
+    Ok(inserted == 1)
 }
