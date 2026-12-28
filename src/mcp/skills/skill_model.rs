@@ -1,4 +1,4 @@
-//! Input of the skill tool, which is also its output.
+//! Input of the skill tools, which is also their output.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::graph::skills::skill_constants::MAX_PROOF_CHARS;
 use crate::graph::skills::skill_model::SkillRelation;
 
-/// Input and output of `link_skill`.
+/// Input and output of `link_skill` and `update_skill_link`.
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SkillLink {

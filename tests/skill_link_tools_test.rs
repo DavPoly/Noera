@@ -1,4 +1,4 @@
-//! The tool that links skills, driven through an MCP client.
+//! The tools that link skills and change the links, driven through an MCP client.
 
 // A failed expectation is how a test fails.
 #![allow(clippy::unwrap_used)]
@@ -10,6 +10,9 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use support::mcp_client::{Client, call, connect, create_id, error_text, output};
 use support::node_types::node_of;
+
+/// A stored link: start, end, proof and whether it is live.
+type Row = (Option<String>, Option<String>, Option<String>, bool);
 
 /// Arguments that link a newly saved skill to a newly saved note.
 async fn skill_and_note(client: &Client) -> Value {
@@ -43,6 +46,31 @@ async fn second_link_is_refused_and_the_first_stays(pool: PgPool) {
         stored,
         ("2027-03".into(), "2020".into(), "shipped it".into())
     );
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn update_replaces_the_details_and_keeps_the_old_row(pool: PgPool) {
+    let client: Client = connect(pool.clone()).await;
+    let mut arguments: Value = skill_and_note(&client).await;
+    arguments["start"] = json!("2027");
+    arguments["proof"] = json!("old");
+    output(call(&client, "link_skill", arguments.clone()).await);
+    arguments["start"] = json!(null);
+    arguments["end"] = json!("2028");
+    arguments["proof"] = json!(null);
+
+    let updated: Value = output(call(&client, "update_skill_link", arguments.clone()).await);
+
+    assert_eq!(updated, arguments);
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT start_date, end_date, proof, deleted_at IS NULL FROM skill_links \
+         ORDER BY created_at",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let old: Row = (Some("2027".into()), None, Some("old".into()), false);
+    assert_eq!(rows, [old, (None, Some("2028".into()), None, true)]);
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
@@ -88,6 +116,8 @@ async fn only_a_live_skill_is_linked_to_a_live_node(pool: PgPool) {
     let message: String = error_text(&call(&client, "link_skill", not_a_skill).await);
 
     assert!(message.contains("not a skill"), "{message}");
+    let message: String = error_text(&call(&client, "update_skill_link", key.clone()).await);
+    assert!(message.contains("not linked"), "{message}");
     let node: Value = json!({ "id": key["node_id"], "expected_revision": 1 });
     output(call(&client, "delete_node", node).await);
     let message: String = error_text(&call(&client, "link_skill", key).await);

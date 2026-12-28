@@ -210,8 +210,17 @@ pub enum Error {
     )]
     NotASkill,
     /// The skill is already linked to the node by this relation.
-    #[error("the skill is already linked to the node this way; nothing was changed")]
+    #[error(
+        "the skill is already linked to the node this way; nothing was changed; to change the \
+         details, use `update_skill_link`"
+    )]
     AlreadyLinked,
+    /// There is no such link to change.
+    #[error(
+        "the skill is not linked to the node this way; nothing was changed; `link_skill` links \
+         them"
+    )]
+    NotLinked,
     /// The database rejected a request or could not be reached.
     #[error(
         "database error ({}); check that Postgres is running and `noera setup` has been run",

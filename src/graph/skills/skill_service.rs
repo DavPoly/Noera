@@ -1,4 +1,4 @@
-//! Linking skills.
+//! Linking skills and changing the links.
 
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
@@ -36,15 +36,41 @@ impl SkillService {
         details: &LinkDetails,
         is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<(), Error> {
+        let mut transaction: Transaction<Postgres> = self.begin_change(key).await?;
+        if !skill_gateway::insert_link(&mut transaction, key, details).await? {
+            return Err(Error::AlreadyLinked);
+        }
+        commit_unless_cancelled(transaction, is_cancelled).await
+    }
+
+    /// Replaces the details of a live link. The old row is kept, marked deleted.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MissingEnd`], [`Error::DeletedEnd`], [`Error::NotASkill`],
+    /// [`Error::NotLinked`], [`Error::Cancelled`] or [`Error::Database`].
+    pub async fn update(
+        &self,
+        key: LinkKey,
+        details: &LinkDetails,
+        is_cancelled: impl Fn() -> bool + Send,
+    ) -> Result<(), Error> {
+        let mut transaction: Transaction<Postgres> = self.begin_change(key).await?;
+        if !skill_gateway::delete_link(&mut transaction, key).await? {
+            return Err(Error::NotLinked);
+        }
+        skill_gateway::insert_link(&mut transaction, key, details).await?;
+        commit_unless_cancelled(transaction, is_cancelled).await
+    }
+
+    /// Starts a transaction with both ends locked, live and of the right types.
+    async fn begin_change(&self, key: LinkKey) -> Result<Transaction<'static, Postgres>, Error> {
         let mut transaction: Transaction<Postgres> = self.pool.begin().await?;
         let ends: [(&str, Uuid); 2] = key.ends();
         let found: Vec<LockedEnd> = node_end_gateway::lock_ends(&mut transaction, ends).await?;
         check_ends(ends, &found)?;
         check_is_skill(key.skill_id, &found)?;
-        if !skill_gateway::insert_link(&mut transaction, key, details).await? {
-            return Err(Error::AlreadyLinked);
-        }
-        commit_unless_cancelled(transaction, is_cancelled).await
+        Ok(transaction)
     }
 }
 

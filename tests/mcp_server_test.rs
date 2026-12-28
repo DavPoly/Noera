@@ -90,7 +90,8 @@ async fn every_tool_publishes_a_description_and_schemas(pool: PgPool) {
             "restore_node",
             "revert_node",
             "search",
-            "update_node"
+            "update_node",
+            "update_skill_link"
         ]
     );
     let mut destructive: Vec<&str> = tools
@@ -111,7 +112,13 @@ async fn every_tool_publishes_a_description_and_schemas(pool: PgPool) {
     destructive.sort_unstable();
     assert_eq!(
         destructive,
-        ["delete_node", "disconnect", "revert_node", "update_node"]
+        [
+            "delete_node",
+            "disconnect",
+            "revert_node",
+            "update_node",
+            "update_skill_link"
+        ]
     );
     assert!(
         tools.iter().all(|tool: &Tool| -> bool {
