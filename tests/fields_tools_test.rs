@@ -57,8 +57,9 @@ async fn schema_of_a_type_is_listed(pool: PgPool) {
 
     let listed: Value = output(call(&client, "list_types_and_relations", json!({})).await);
 
-    assert_eq!(listed["types"][0]["fields"], Value::Null);
-    assert_eq!(listed["types"][1]["fields"], task_schema());
+    // By name: link, note, task, todo.
+    assert_eq!(listed["types"][1]["fields"], Value::Null);
+    assert_eq!(listed["types"][2]["fields"], task_schema());
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
@@ -70,10 +71,8 @@ async fn unusable_schema_defines_no_type(pool: PgPool) {
     let message: String = error_text(&call(&client, "define_type", task).await);
 
     assert!(message.contains("JSON Schema"), "{message}");
-    assert_eq!(
-        count(&pool, sqlx::query_scalar("SELECT count(*) FROM node_types")).await,
-        1
-    );
+    let saved_sql: &str = "SELECT count(*) FROM node_types WHERE name = 'task'";
+    assert_eq!(count(&pool, sqlx::query_scalar(saved_sql)).await, 0);
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
