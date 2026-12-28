@@ -215,10 +215,10 @@ pub enum Error {
          details, use `update_skill_link`"
     )]
     AlreadyLinked,
-    /// There is no such link to change.
+    /// There is no such link to change or remove.
     #[error(
-        "the skill is not linked to the node this way; nothing was changed; `link_skill` links \
-         them"
+        "the skill is not linked to the node this way; nothing was changed; check the ids and \
+         `relation`; `link_skill` links them"
     )]
     NotLinked,
     /// The database rejected a request or could not be reached.

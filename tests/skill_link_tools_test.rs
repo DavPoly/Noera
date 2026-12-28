@@ -108,6 +108,24 @@ async fn unlinked_link_comes_back_only_without_new_details(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn link_comes_back_with_its_latest_details(pool: PgPool) {
+    let client: Client = connect(pool).await;
+    let key: Value = skill_and_note(&client).await;
+    let mut detailed: Value = key.clone();
+    detailed["proof"] = json!("old");
+    output(call(&client, "link_skill", detailed.clone()).await);
+    detailed["proof"] = json!("new");
+    output(call(&client, "update_skill_link", detailed).await);
+
+    let message: String = error_text(&call(&client, "link_skill", key.clone()).await);
+    output(call(&client, "unlink_skill", key.clone()).await);
+    let restored: Value = output(call(&client, "link_skill", key).await);
+
+    assert!(message.contains("already linked"), "{message}");
+    assert_eq!(restored["proof"], "new");
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn bad_link_is_refused(pool: PgPool) {
     let client: Client = connect(pool).await;
     let key: Value = skill_and_note(&client).await;

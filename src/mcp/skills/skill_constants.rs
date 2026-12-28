@@ -14,7 +14,8 @@ those left out. Returns the old three as `replaced`.";
 
 /// Description of `unlink_skill`.
 pub const UNLINK_SKILL_DESCRIPTION: &str = "Remove a link made by `link_skill`. Use it only when \
-the user asks. The link is kept: `link_skill` without `start`, `end` and `proof` brings it back.";
+the user asks. The link is kept: while both nodes are live, `link_skill` without `start`, `end` \
+and `proof` brings it back.";
 
 #[cfg(test)]
 mod tests {
