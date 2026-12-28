@@ -25,7 +25,7 @@ use pgvector::Vector;
 use serde_json::json;
 use sqlx::PgPool;
 use support::mcp_client::{Client, HeldEmbedder, call, connect_to};
-use support::{SwitchEmbedder, WordEmbedder, embed_with, long_text};
+use support::{SwitchEmbedder, WordEmbedder, embed_with, long_section};
 
 /// Content, whether it has a vector of the word model and why not.
 type State = (String, bool, Option<String>);
@@ -49,8 +49,7 @@ impl Embedder for NotANumberEmbedder {
 
 /// Two sections, each long enough to have a chunk of its own.
 fn two_sections() -> [String; 2] {
-    let filler: String = long_text();
-    [format!("# One\n\n{filler}"), format!("# Two\n\n{filler}")]
+    [long_section("One"), long_section("Two")]
 }
 
 /// Saves a note, whose chunks then wait.

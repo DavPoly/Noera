@@ -2,6 +2,7 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use crate::common::constants::NAME_PATTERN;
 use crate::graph::node_types::type_constants::MAX_TYPE_DESCRIPTION_CHARS;
@@ -17,6 +18,8 @@ pub struct DefineTypeInput {
     /// What belongs in this type. Must not be blank.
     #[schemars(length(min = 1, max = MAX_TYPE_DESCRIPTION_CHARS))]
     pub description: String,
+    /// JSON Schema of extra fields; its top-level `type` is "object".
+    pub fields: Option<Map<String, Value>>,
 }
 
 /// Input of `list_types_and_relations`, which takes none.
@@ -33,6 +36,8 @@ pub struct TypeOutput {
     pub name: String,
     /// What belongs in it.
     pub description: String,
+    /// JSON Schema of its extra fields, or null when it has none.
+    pub fields: Option<Value>,
 }
 
 impl From<NodeType> for TypeOutput {
@@ -40,6 +45,7 @@ impl From<NodeType> for TypeOutput {
         Self {
             name: node_type.name,
             description: node_type.description,
+            fields: node_type.field_schema,
         }
     }
 }

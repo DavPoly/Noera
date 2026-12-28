@@ -126,6 +126,18 @@ pub enum Error {
         /// Comma-separated list of the types that exist.
         known: String,
     },
+    /// The schema given for the fields of a type cannot be used.
+    #[error("`fields` is not a usable JSON Schema: {reason}")]
+    InvalidSchema {
+        /// What is wrong with it.
+        reason: String,
+    },
+    /// The fields of a node do not fit the schema of its type.
+    #[error("invalid `fields`: {reason}; `list_types_and_relations` shows each type's schema")]
+    InvalidFields {
+        /// What is wrong and where, without the values.
+        reason: String,
+    },
     /// A type with this name is already defined.
     #[error(
         "a type with this name already exists; nothing was changed; see \

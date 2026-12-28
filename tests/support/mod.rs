@@ -62,6 +62,13 @@ pub fn long_text() -> String {
     "x".repeat(MIN_CHUNK_CHARS)
 }
 
+/// A section under a heading, long enough to have a chunk of its own.
+// Not every test crate uses every helper.
+#[allow(dead_code)]
+pub fn long_section(heading: &str) -> String {
+    format!("# {heading}\n\n{}", long_text())
+}
+
 /// Gives every waiting chunk its vector, as the server's worker would.
 // Not every test crate uses every helper.
 #[allow(dead_code)]

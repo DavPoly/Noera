@@ -10,18 +10,13 @@ use noera::graph::search_context::context_constants::MAX_RELATED_UNEMBEDDED_CHUN
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use support::mcp_client::{Client, call, connect, create, create_id, link, output, search};
-use support::{embed, leave_unembedded, long_text};
-
-/// A section long enough to have a chunk of its own.
-fn section(heading: &str) -> String {
-    format!("# {heading}\n\n{}", long_text())
-}
+use support::{embed, leave_unembedded, long_section};
 
 /// A body of one such section under each heading.
 fn sections(headings: &[&str]) -> String {
     let sections: Vec<String> = headings
         .iter()
-        .map(|h: &&str| -> String { section(h) })
+        .map(|h: &&str| -> String { long_section(h) })
         .collect();
     sections.join("\n\n")
 }
@@ -61,7 +56,7 @@ async fn unembedded_chunk_of_a_result_note_is_returned_with_its_headings(pool: P
         found["related_unembedded_chunks"],
         json!([{
             "node_id": id, "title": "Boiler", "heading_path": ["Two"],
-            "content": section("Two"), "related_by": "same_note"
+            "content": long_section("Two"), "related_by": "same_note"
         }])
     );
 }
@@ -108,10 +103,12 @@ async fn chunks_of_result_notes_come_before_linked_ones_up_to_the_cap(pool: PgPo
 
     let found: Vec<(String, String, String)> = related(&client).await;
 
-    let own = ["B", "C", "D"]
-        .map(|h: &str| -> (String, String, String) { chunk("Boiler", &section(h), "same_note") });
+    let own: [(String, String, String); 3] =
+        ["B", "C", "D"].map(|h: &str| -> (String, String, String) {
+            chunk("Boiler", &long_section(h), "same_note")
+        });
     let others = headings.iter().map(|h: &&str| -> (String, String, String) {
-        chunk("Linked", &section(h), "linked_note")
+        chunk("Linked", &long_section(h), "linked_note")
     });
     let expected: Vec<(String, String, String)> = own
         .into_iter()
@@ -160,7 +157,7 @@ async fn chunk_related_in_several_ways_is_returned_once(pool: PgPool) {
     assert_eq!(
         found,
         [
-            chunk("Boiler", &section("B"), "same_note"),
+            chunk("Boiler", &long_section("B"), "same_note"),
             chunk("Shared", "Invoice", "linked_note")
         ]
     );

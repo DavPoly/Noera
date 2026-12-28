@@ -5,21 +5,25 @@ pub const DEFINE_TYPE_DESCRIPTION: &str = "Add a category (node type), so that n
 saved under it with `create_node`. Use it only when the user wants a new category, and check \
 `list_types_and_relations` first for one that fits. Input: `name` (1 to 50 characters: a-z, 0-9 \
 and underscore, starting with a letter) and `description` (what belongs in it; 1 to 500 \
-characters after trimming, not blank). Returns `name` and `description`. A type cannot be \
+characters after trimming, not blank) and optionally `fields` (a JSON Schema of `type` \"object\" \
+for extra node fields, at most 4000 characters and 8 levels deep; no `$ref`, and no \
+lookaround or backreferences in `pattern`). Returns `name`, `description` and \
+`fields`. A type cannot be \
 changed or removed. Fails without changing anything when the name is already defined, a \
 rule is broken or the database is unreachable. \
 Example: {\"name\": \"recipe\", \"description\": \"Dishes the user cooks\"}";
 
 /// Description of `list_types_and_relations`.
-pub const LIST_TYPES_AND_RELATIONS_DESCRIPTION: &str = "List every category (node type) a node \
-can have, ordered by name, and every relationship name ever used to connect nodes. Takes no \
-input. Returns `types`, each with `name` and `description`, and `relations`, the names for \
-`connect`. Changes nothing. Fails when the database is unreachable. Example: {}";
+pub const LIST_TYPES_AND_RELATIONS_DESCRIPTION: &str = "List every category (node type) a node can \
+have, ordered by name, and every relationship name ever used to connect nodes. Takes no input. \
+Returns `types`, each with `name`, `description` and `fields` (schema or null), and `relations`, \
+the names for `connect`. Changes nothing. Fails when the database is unreachable. Example: {}";
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::common::constants::MAX_NAME_CHARS;
+    use crate::graph::fields::field_constants::{MAX_FIELDS_CHARS, MAX_SCHEMA_DEPTH};
     use crate::graph::node_types::type_constants::MAX_TYPE_DESCRIPTION_CHARS;
 
     #[test]
@@ -27,6 +31,8 @@ mod tests {
         for claim in [
             format!("1 to {MAX_NAME_CHARS} characters"),
             format!("1 to {MAX_TYPE_DESCRIPTION_CHARS} characters"),
+            format!("at most {MAX_FIELDS_CHARS} characters"),
+            format!("{MAX_SCHEMA_DEPTH} levels deep"),
         ] {
             assert!(DEFINE_TYPE_DESCRIPTION.contains(&claim), "missing: {claim}");
         }

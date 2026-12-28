@@ -1,8 +1,11 @@
 //! Shapes of node types and the validation of new ones.
 
+use serde_json::Value;
+
 use super::type_constants::{DESCRIPTION_FIELD, MAX_TYPE_DESCRIPTION_CHARS};
-use crate::common::errors::ValidationError;
+use crate::common::errors::{Error, ValidationError};
 use crate::common::validation::{check_name, check_text};
+use crate::graph::fields::field_validation::check_schema;
 
 /// A category of nodes.
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
@@ -11,6 +14,8 @@ pub struct NodeType {
     pub name: String,
     /// What belongs in this type.
     pub description: String,
+    /// JSON Schema of the extra fields, or `None` when the type has none.
+    pub field_schema: Option<Value>,
 }
 
 /// A node type that passed validation and is ready to be saved.
@@ -37,7 +42,19 @@ impl NewNodeType {
         Ok(Self(NodeType {
             name: name.to_owned(),
             description: description.to_owned(),
+            field_schema: None,
         }))
+    }
+
+    /// Gives the type extra fields, described by a JSON Schema.
+    ///
+    /// # Errors
+    ///
+    /// Returns what [`check_schema`] returns.
+    pub fn with_field_schema(mut self, schema: Value) -> Result<Self, Error> {
+        check_schema(&schema)?;
+        self.0.field_schema = Some(schema);
+        Ok(self)
     }
 
     /// The type as it will be stored.
