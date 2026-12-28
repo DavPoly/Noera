@@ -75,6 +75,61 @@ async fn migration_gives_a_schema_only_to_a_type_without_one(pool: PgPool) {
     assert_eq!(schema_of("link"), Some(own_schema));
 }
 
+/// The schema of the type with this name.
+async fn schema_of(pool: &PgPool, name: &str) -> Value {
+    sqlx::query_scalar("SELECT field_schema FROM node_types WHERE name = $1")
+        .bind(name)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Runs the migration that adds the formats to the seeded schemas.
+async fn add_formats(pool: &PgPool) {
+    sqlx::raw_sql(include_str!("../migrations/0008_todo_link_formats.sql"))
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn migration_adds_formats_to_the_seeded_schemas(pool: PgPool) {
+    // The schemas as the previous migration left them.
+    sqlx::query("UPDATE node_types SET field_schema = NULL WHERE name IN ('link', 'todo')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!("../migrations/0007_todo_link_types.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    add_formats(&pool).await;
+
+    let due: Value = schema_of(&pool, "todo").await["properties"]["due"].clone();
+    let url: Value = schema_of(&pool, "link").await["properties"]["url"].clone();
+    assert_eq!(due["format"], "partial-date");
+    assert_eq!(url["format"], "web-url");
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn migration_leaves_a_schema_of_the_user_alone(pool: PgPool) {
+    let own_schema: Value = json!({
+        "type": "object",
+        "properties": { "due": { "type": "string" }, "url": { "type": "string" } }
+    });
+    sqlx::query("UPDATE node_types SET field_schema = $1 WHERE name IN ('link', 'todo')")
+        .bind(&own_schema)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    add_formats(&pool).await;
+
+    assert_eq!(schema_of(&pool, "todo").await, own_schema);
+    assert_eq!(schema_of(&pool, "link").await, own_schema);
+}
+
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn listing_is_capped_and_total_counts_all(pool: PgPool) {
     sqlx::query(
@@ -219,6 +274,21 @@ async fn bad_status_due_or_url_is_refused(pool: PgPool) {
             "todo",
             json!({ "status": "open", "due": "2027-3-1" }),
             "/due",
+        ),
+        (
+            "todo",
+            json!({ "status": "open", "due": "2027-02-31" }),
+            "/due",
+        ),
+        (
+            "todo",
+            json!({ "status": "open", "due": "2027-02-29" }),
+            "/due",
+        ),
+        (
+            "link",
+            json!({ "url": "https://example.com:bogus" }),
+            "/url",
         ),
         ("link", json!({}), "url"),
         ("link", json!({ "url": "ftp://a.example" }), "/url"),

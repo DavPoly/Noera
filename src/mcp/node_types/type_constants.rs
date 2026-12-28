@@ -7,7 +7,7 @@ under it with `create_node`. Use it only when the user wants a new category, and
 and underscore, starting with a letter) and `description` (what belongs in it; 1 to 500 characters \
 after trimming, not blank) and optionally `fields` (a JSON Schema of `type` \"object\" for extra \
 node fields, at most 4000 characters and 8 levels deep; no `$ref`, and no lookaround or \
-backreferences in `pattern`). Returns `name`, `description` and `fields`. A type cannot be changed \
+backreferences in `pattern`; `format` is enforced). Returns `name`, `description` and `fields`. A type cannot be changed \
 or removed. Fails without changing anything when the name is already defined, a rule is broken or \
 the database is unreachable. Example: {\"name\": \"recipe\", \"description\": \"Dishes the user \
 cooks\"}";
