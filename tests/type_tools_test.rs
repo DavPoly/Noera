@@ -46,7 +46,7 @@ async fn defined_type_is_returned_with_a_trimmed_description(pool: PgPool) {
 
     assert_eq!(
         defined,
-        json!({ "name": "recipe", "description": "Dishes" })
+        json!({ "name": "recipe", "description": "Dishes", "fields": null })
     );
 }
 

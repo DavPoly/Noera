@@ -10,8 +10,20 @@ use super::type_model::NodeType;
 ///
 /// Returns an error when the query fails.
 pub async fn list_types(pool: &PgPool) -> Result<Vec<NodeType>, sqlx::Error> {
-    sqlx::query_as("SELECT name, description FROM node_types ORDER BY name")
+    sqlx::query_as("SELECT name, description, field_schema FROM node_types ORDER BY name")
         .fetch_all(pool)
+        .await
+}
+
+/// The type with this name.
+///
+/// # Errors
+///
+/// Returns an error when the query fails.
+pub async fn find_type(pool: &PgPool, name: &str) -> Result<Option<NodeType>, sqlx::Error> {
+    sqlx::query_as("SELECT name, description, field_schema FROM node_types WHERE name = $1")
+        .bind(name)
+        .fetch_optional(pool)
         .await
 }
 
@@ -25,11 +37,12 @@ pub async fn insert_type(
     node_type: &NodeType,
 ) -> Result<bool, sqlx::Error> {
     let inserted: u64 = sqlx::query(
-        "INSERT INTO node_types (name, description) VALUES ($1, $2) \
+        "INSERT INTO node_types (name, description, field_schema) VALUES ($1, $2, $3) \
          ON CONFLICT (name) DO NOTHING",
     )
     .bind(&node_type.name)
     .bind(&node_type.description)
+    .bind(&node_type.field_schema)
     .execute(connection)
     .await?
     .rows_affected();
