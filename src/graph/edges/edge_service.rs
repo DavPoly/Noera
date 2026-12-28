@@ -48,7 +48,7 @@ impl EdgeService {
         let ends: [(&str, Uuid); 2] = key.ends();
         let found: Vec<LockedEnd> = node_end_gateway::lock_ends(&mut transaction, ends).await?;
         check_ends(ends, &found)?;
-        edge_gateway::ensure_relation(&mut transaction, &key.relation).await?;
+        edge_gateway::insert_relation(&mut transaction, &key.relation).await?;
         if note.is_none()
             && let Some(restored) = edge_gateway::restore_edge(&mut transaction, &key).await?
         {
