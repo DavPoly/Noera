@@ -43,6 +43,22 @@ async fn disconnect_returns_the_connection(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn restore_connection_returns_the_connection_with_its_note(pool: PgPool) {
+    let client: Client = connect(pool).await;
+    let ends: Value = two_notes(&client).await;
+    let mut arguments: Value = ends.clone();
+    arguments["note"] = json!("why");
+    let connected: Value = output(call(&client, "connect", arguments).await);
+    output(call(&client, "disconnect", ends.clone()).await);
+
+    let restored: Value = output(call(&client, "restore_connection", ends.clone()).await);
+    let message: String = error_text(&call(&client, "restore_connection", ends).await);
+
+    assert_eq!(restored, connected);
+    assert!(message.contains("already connected"), "{message}");
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn relation_names_are_listed_with_the_types(pool: PgPool) {
     let client: Client = connect(pool).await;
     let ends: Value = two_notes(&client).await;
@@ -103,7 +119,7 @@ async fn unknown_arguments_are_refused(pool: PgPool) {
     let mut arguments: Value = two_notes(&client).await;
     arguments["extra"] = json!(1);
 
-    for tool in ["connect", "disconnect"] {
+    for tool in ["connect", "disconnect", "restore_connection"] {
         let message: String = error_text(&call(&client, tool, arguments.clone()).await);
 
         assert!(message.contains("unknown field `extra`"), "{message}");

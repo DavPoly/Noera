@@ -17,7 +17,7 @@ const RELATION: &str = "cites";
 const LOCK_POLL_INTERVAL: Duration = Duration::from_millis(10);
 /// Sessions waiting for a lock once `disconnect` does.
 const DISCONNECT_BLOCKED: i64 = 1;
-/// Sessions waiting for a lock once `connect` also does, behind `disconnect`.
+/// Sessions waiting for a lock once `restore` also does, behind `disconnect`.
 const BOTH_BLOCKED: i64 = 2;
 
 /// Note and whether it is disconnected, of a stored connection.
@@ -59,10 +59,17 @@ impl Fixture {
         }
     }
 
-    async fn connect(&self, note: Option<&str>) -> Result<Option<String>, Error> {
+    async fn connect(&self, note: Option<&str>) -> Result<(), Error> {
         let note: Option<Note> = note.map(|text: &str| -> Note { Note::new(text).unwrap() });
         let key: ConnectionKey = self.key.clone();
-        self.service.connect(key, note, || -> bool { false }).await
+        self.service
+            .connect(key, note.as_ref(), || -> bool { false })
+            .await
+    }
+
+    async fn restore(&self) -> Result<Option<String>, Error> {
+        let key: ConnectionKey = self.key.clone();
+        self.service.restore(key, || -> bool { false }).await
     }
 
     async fn disconnect(&self) -> Result<(), Error> {
@@ -76,10 +83,10 @@ impl Fixture {
         tokio::spawn(async move { service.disconnect(key, || -> bool { false }).await })
     }
 
-    /// Starts `connect` without a note in its own task.
-    fn spawn_connect(&self) -> JoinHandle<Result<Option<String>, Error>> {
+    /// Starts `restore` in its own task.
+    fn spawn_restore(&self) -> JoinHandle<Result<Option<String>, Error>> {
         let (service, key): (EdgeService, ConnectionKey) = (self.service.clone(), self.key.clone());
-        tokio::spawn(async move { service.connect(key, None, || -> bool { false }).await })
+        tokio::spawn(async move { service.restore(key, || -> bool { false }).await })
     }
 
     /// Every stored connection, oldest first.
@@ -111,7 +118,7 @@ async fn existing_connection_is_refused_and_unchanged(pool: PgPool) {
     fixture.connect(None).await.unwrap();
 
     for note in [None, Some("other")] {
-        let repeated: Result<Option<String>, Error> = fixture.connect(note).await;
+        let repeated: Result<(), Error> = fixture.connect(note).await;
 
         assert!(matches!(repeated, Err(Error::AlreadyConnected)));
     }
@@ -137,7 +144,7 @@ async fn missing_end_is_refused_by_name(pool: PgPool) {
     for (end, source, target) in [("from", Uuid::nil(), to), ("to", from, Uuid::nil())] {
         fixture.key = ConnectionKey::new(source, target, RELATION).unwrap();
 
-        let refused: Result<Option<String>, Error> = fixture.connect(None).await;
+        let refused: Result<(), Error> = fixture.connect(None).await;
 
         assert!(matches!(refused, Err(Error::MissingEnd { end: named }) if named == end));
     }
@@ -155,7 +162,7 @@ async fn deleted_end_is_refused_by_name(pool: PgPool) {
             .await
             .unwrap();
 
-        let refused: Result<Option<String>, Error> = fixture.connect(None).await;
+        let refused: Result<(), Error> = fixture.connect(None).await;
 
         assert!(matches!(refused, Err(Error::DeletedEnd { end: named }) if named == end));
     }
@@ -166,7 +173,7 @@ async fn deleted_end_is_refused_by_name(pool: PgPool) {
 async fn cancelled_connection_saves_nothing(pool: PgPool) {
     let fixture: Fixture = Fixture::new(pool).await;
 
-    let cancelled: Result<Option<String>, Error> = fixture
+    let cancelled: Result<(), Error> = fixture
         .service
         .connect(fixture.key.clone(), None, || -> bool { true })
         .await;
@@ -177,26 +184,15 @@ async fn cancelled_connection_saves_nothing(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn connecting_again_without_a_note_restores_the_old_one(pool: PgPool) {
-    let fixture: Fixture = Fixture::new(pool).await;
-    fixture.connect(Some("why")).await.unwrap();
-    fixture.disconnect().await.unwrap();
-
-    let note: Option<String> = fixture.connect(None).await.unwrap();
-
-    assert_eq!(note.as_deref(), Some("why"));
-    assert_eq!(fixture.stored().await, [stored_edge("why", false)]);
-}
-
-#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn connecting_again_with_a_note_keeps_the_old_one_in_history(pool: PgPool) {
+async fn connecting_again_saves_only_what_is_given(pool: PgPool) {
     let fixture: Fixture = Fixture::new(pool).await;
     fixture.connect(Some("old")).await.unwrap();
     fixture.disconnect().await.unwrap();
 
-    fixture.connect(Some("new")).await.unwrap();
+    fixture.connect(None).await.unwrap();
 
-    assert_eq!(fixture.stored().await, old_replaced_by_new());
+    let expected: [StoredEdge; 2] = [stored_edge("old", true), (None, false)];
+    assert_eq!(fixture.stored().await, expected);
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
@@ -207,7 +203,7 @@ async fn cancelled_restore_leaves_the_connection_disconnected(pool: PgPool) {
 
     let cancelled: Result<Option<String>, Error> = fixture
         .service
-        .connect(fixture.key.clone(), None, || -> bool { true })
+        .restore(fixture.key.clone(), || -> bool { true })
         .await;
 
     assert!(matches!(cancelled, Err(Error::Cancelled)));
@@ -222,10 +218,39 @@ async fn restoring_brings_back_only_the_latest_disconnected_one(pool: PgPool) {
         fixture.disconnect().await.unwrap();
     }
 
-    let note: Option<String> = fixture.connect(None).await.unwrap();
+    let note: Option<String> = fixture.restore().await.unwrap();
 
     assert_eq!(note.as_deref(), Some("new"));
     assert_eq!(fixture.stored().await, old_replaced_by_new());
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn restore_without_a_disconnected_connection_is_refused(pool: PgPool) {
+    let fixture: Fixture = Fixture::new(pool).await;
+
+    let never_connected: Result<Option<String>, Error> = fixture.restore().await;
+    fixture.connect(None).await.unwrap();
+    let still_connected: Result<Option<String>, Error> = fixture.restore().await;
+
+    assert!(matches!(never_connected, Err(Error::NoRemovedConnection)));
+    assert!(matches!(still_connected, Err(Error::AlreadyConnected)));
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn restore_with_a_deleted_end_is_refused(pool: PgPool) {
+    let fixture: Fixture = Fixture::new(pool).await;
+    fixture.connect(None).await.unwrap();
+    fixture.disconnect().await.unwrap();
+    sqlx::query("UPDATE nodes SET deleted_at = now() WHERE id = $1")
+        .bind(fixture.ends[1])
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+
+    let refused: Result<Option<String>, Error> = fixture.restore().await;
+
+    assert!(matches!(refused, Err(Error::DeletedEnd { end: "to" })));
+    assert_eq!(fixture.stored().await, [(None, true)]);
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
@@ -296,7 +321,7 @@ async fn wait_for_blocked<T>(pool: &PgPool, sessions: i64, task: &JoinHandle<T>)
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn connect_racing_a_disconnect_keeps_the_note(pool: PgPool) {
+async fn restore_racing_a_disconnect_brings_the_connection_back(pool: PgPool) {
     let fixture: Fixture = Fixture::new(pool).await;
     fixture.connect(Some("why")).await.unwrap();
     // Holding the connection's row stops `disconnect` halfway through.
@@ -307,13 +332,13 @@ async fn connect_racing_a_disconnect_keeps_the_note(pool: PgPool) {
         .unwrap();
     let disconnecting: JoinHandle<Result<(), Error>> = fixture.spawn_disconnect();
     wait_for_blocked(&fixture.pool, DISCONNECT_BLOCKED, &disconnecting).await;
-    let connecting: JoinHandle<Result<Option<String>, Error>> = fixture.spawn_connect();
-    wait_for_blocked(&fixture.pool, BOTH_BLOCKED, &connecting).await;
+    let restoring: JoinHandle<Result<Option<String>, Error>> = fixture.spawn_restore();
+    wait_for_blocked(&fixture.pool, BOTH_BLOCKED, &restoring).await;
 
     blocker.rollback().await.unwrap();
 
     disconnecting.await.unwrap().unwrap();
-    let note: Option<String> = connecting.await.unwrap().unwrap();
+    let note: Option<String> = restoring.await.unwrap().unwrap();
     assert_eq!(note.as_deref(), Some("why"));
 }
 
@@ -343,7 +368,7 @@ async fn restore_follows_the_order_of_disconnections(pool: PgPool) {
     blocker.commit().await.unwrap();
     disconnecting.await.unwrap().unwrap();
 
-    let note: Option<String> = fixture.connect(None).await.unwrap();
+    let note: Option<String> = fixture.restore().await.unwrap();
 
     assert_eq!(note.as_deref(), Some("new"));
 }

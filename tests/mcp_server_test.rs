@@ -88,6 +88,7 @@ async fn every_tool_publishes_a_description_and_schemas(pool: PgPool) {
             "list_types_and_relations",
             "map_skill",
             "neighbors",
+            "restore_connection",
             "restore_node",
             "restore_skill_mapping",
             "revert_node",

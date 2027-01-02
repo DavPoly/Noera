@@ -134,7 +134,9 @@ impl Note {
         check_trimmed("note", text, MAX_NOTE_CHARS).map(Self)
     }
 
-    pub(super) fn as_str(&self) -> &str {
+    /// The trimmed text.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
         &self.0
     }
 }

@@ -193,8 +193,8 @@ pub enum Error {
     RevisionNotFound,
     /// The two nodes are already connected by this relation, in this direction.
     #[error(
-        "the nodes are already connected this way; nothing was changed; to change the note, \
-         `disconnect` them first"
+        "the nodes are already connected this way; nothing was changed; `disconnect` them first to \
+         connect them anew"
     )]
     AlreadyConnected,
     /// There is no such connection to disconnect.
@@ -203,6 +203,12 @@ pub enum Error {
          `list_types_and_relations` lists the names"
     )]
     NotConnected,
+    /// There is no disconnected connection to bring back.
+    #[error(
+        "there is no disconnected connection to restore; nothing was changed; check the \
+         direction and the relation name; `connect` connects them"
+    )]
+    NoRemovedConnection,
     /// The node to map as a skill has another type.
     #[error(
         "the `skill_id` node is not a skill; give a node of type `{}`",

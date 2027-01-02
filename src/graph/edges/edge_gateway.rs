@@ -42,8 +42,24 @@ pub async fn insert_edge(
     Ok(inserted == 1)
 }
 
-/// Brings back the latest disconnected connection, unless there is none or the two are
-/// connected this way already.
+/// Whether the two are connected this way now.
+pub async fn is_connected(
+    connection: &mut PgConnection,
+    key: &ConnectionKey,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM edges \
+         WHERE source_id = $1 AND target_id = $2 AND relation = $3 AND deleted_at IS NULL)",
+    )
+    .bind(key.source_id)
+    .bind(key.target_id)
+    .bind(&key.relation)
+    .fetch_one(connection)
+    .await
+}
+
+/// Brings back the latest disconnected connection, if there was one. The two must not be
+/// connected this way now.
 pub async fn restore_edge(
     connection: &mut PgConnection,
     key: &ConnectionKey,
@@ -52,9 +68,6 @@ pub async fn restore_edge(
         "UPDATE edges SET deleted_at = NULL WHERE id = ( \
          SELECT id FROM edges WHERE source_id = $1 AND target_id = $2 AND relation = $3 \
          AND deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT 1 \
-         ) AND NOT EXISTS ( \
-         SELECT 1 FROM edges WHERE source_id = $1 AND target_id = $2 AND relation = $3 \
-         AND deleted_at IS NULL \
          ) RETURNING note",
     )
     .bind(key.source_id)

@@ -1,11 +1,14 @@
-//! The tools that connect, disconnect and walk nodes.
+//! The tools that connect, disconnect, restore and walk nodes.
 
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::{tool, tool_router};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::edge_constants::{CONNECT_DESCRIPTION, DISCONNECT_DESCRIPTION, NEIGHBORS_DESCRIPTION};
+use super::edge_constants::{
+    CONNECT_DESCRIPTION, DISCONNECT_DESCRIPTION, NEIGHBORS_DESCRIPTION,
+    RESTORE_CONNECTION_DESCRIPTION,
+};
 use super::edge_model::{
     ConnectInput, ConnectedOutput, ConnectionOutput, DisconnectInput, NeighborsInput,
     NeighborsOutput,
@@ -50,15 +53,16 @@ impl McpToolServer {
             .map(|text: String| -> Result<Note, ValidationError> { Note::new(&text) })
             .transpose()
             .map_err(|error: ValidationError| -> String { report("connect", &error.into()) })?;
-        let saved_note: Option<String> = self
-            .edge_service
-            .connect(key, note, || -> bool { cancellation.is_cancelled() })
+        self.edge_service
+            .connect(key, note.as_ref(), || -> bool {
+                cancellation.is_cancelled()
+            })
             .await
             .map_err(|error: Error| -> String { report("connect", &error) })?;
         tracing::info!(from = %connection.from, to = %connection.to, "nodes connected");
         Ok(Json(ConnectedOutput {
             connection,
-            note: saved_note,
+            note: note.map(|note: Note| -> String { note.as_str().to_owned() }),
         }))
     }
 
@@ -79,6 +83,26 @@ impl McpToolServer {
             .map_err(|error: Error| -> String { report("disconnect", &error) })?;
         tracing::info!(from = %connection.from, to = %connection.to, "nodes disconnected");
         Ok(Json(connection))
+    }
+
+    #[tool(
+        description = RESTORE_CONNECTION_DESCRIPTION,
+        annotations(read_only_hint = false, destructive_hint = false, open_world_hint = false)
+    )]
+    async fn restore_connection(
+        &self,
+        Parameters(input): Parameters<DisconnectInput>,
+        cancellation: CancellationToken,
+    ) -> Result<Json<ConnectedOutput>, String> {
+        let (key, connection): (ConnectionKey, ConnectionOutput) =
+            parse_connection("restore_connection", &input.from, &input.to, input.relation)?;
+        let note: Option<String> = self
+            .edge_service
+            .restore(key, || -> bool { cancellation.is_cancelled() })
+            .await
+            .map_err(|error: Error| -> String { report("restore_connection", &error) })?;
+        tracing::info!(from = %connection.from, to = %connection.to, "connection restored");
+        Ok(Json(ConnectedOutput { connection, note }))
     }
 
     #[tool(
