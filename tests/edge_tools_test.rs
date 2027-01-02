@@ -145,6 +145,24 @@ async fn only_skill_relations_must_start_at_the_skill(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn neighbors_shows_the_skills_used_at_a_note(pool: PgPool) {
+    let client: Client = connect(pool).await;
+    let note: Value = create_id(&client, "Job", "").await;
+    let skill: Value = skill_id(&client).await;
+    let arguments: Value = json!({ "from": skill, "to": note, "relation": "used" });
+    output(call(&client, "connect", arguments).await);
+
+    let found: Value = output(call(&client, "neighbors", json!({ "id": note })).await);
+
+    let neighbor: &Value = &found["neighbors"][0];
+    assert_eq!(
+        (&neighbor["id"], &neighbor["type"]),
+        (&skill, &json!("skill"))
+    );
+    assert_eq!(neighbor["connection"]["relation"], "used");
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
 async fn relation_names_are_listed_with_the_types(pool: PgPool) {
     let client: Client = connect(pool).await;
     let ends: Value = two_notes(&client).await;
