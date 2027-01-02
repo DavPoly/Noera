@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::common::constants::NAME_PATTERN;
 use crate::graph::edges::edge_constants::{DEFAULT_DEPTH, MAX_DEPTH, MAX_NOTE_CHARS};
-use crate::graph::edges::edge_model::{Neighbor, Neighborhood};
+use crate::graph::edges::edge_model::{ConnectionDetails, Neighbor, Neighborhood};
 
 /// Input of `connect`.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -21,9 +21,13 @@ pub struct ConnectInput {
     /// Why the two are connected. Must not be blank.
     #[schemars(length(min = 1, max = MAX_NOTE_CHARS))]
     pub note: Option<String>,
+    /// When it began, as YYYY, YYYY-MM or YYYY-MM-DD.
+    pub start: Option<String>,
+    /// When it ended, written like `start`.
+    pub end: Option<String>,
 }
 
-/// Input of `disconnect`.
+/// Input of `disconnect` and `restore_connection`.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DisconnectInput {
@@ -47,14 +51,15 @@ pub struct ConnectionOutput {
     pub relation: String,
 }
 
-/// A connection with its note.
+/// A connection with its note and dates.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct ConnectedOutput {
     /// The connection.
     #[serde(flatten)]
     pub connection: ConnectionOutput,
-    /// The note of the connection, or null.
-    pub note: Option<String>,
+    /// The note and dates of the connection, each null when absent.
+    #[serde(flatten)]
+    pub details: ConnectionDetails,
 }
 
 /// Input of `neighbors`.
@@ -120,7 +125,7 @@ impl From<Neighbor> for NeighborOutput {
                     to: neighbor.connection.target_id().to_string(),
                     relation: neighbor.connection.relation().to_owned(),
                 },
-                note: neighbor.note,
+                details: neighbor.details,
             },
         }
     }

@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use super::edge_gateway;
 use super::edge_model::{
-    ConnectionKey, Neighbor, NeighborRequest, Neighborhood, Note, RestoredEdge,
+    ConnectionDetails, ConnectionKey, Neighbor, NeighborRequest, Neighborhood,
 };
 use crate::common::errors::Error;
 use crate::common::transaction::commit_unless_cancelled;
@@ -40,19 +40,19 @@ impl EdgeService {
     pub async fn connect(
         &self,
         key: ConnectionKey,
-        note: Option<&Note>,
+        details: &ConnectionDetails,
         is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<(), Error> {
         let mut transaction: Transaction<Postgres> = self.begin_change(&key).await?;
         edge_gateway::insert_relation(&mut transaction, &key.relation).await?;
-        if !edge_gateway::insert_edge(&mut transaction, &key, note).await? {
+        if !edge_gateway::insert_edge(&mut transaction, &key, details).await? {
             return Err(Error::AlreadyConnected);
         }
         commit_unless_cancelled(transaction, is_cancelled).await
     }
 
     /// Brings back the latest disconnected connection between two live nodes, and returns
-    /// its note.
+    /// its note and dates.
     ///
     /// # Errors
     ///
@@ -62,16 +62,16 @@ impl EdgeService {
         &self,
         key: ConnectionKey,
         is_cancelled: impl Fn() -> bool + Send,
-    ) -> Result<Option<String>, Error> {
+    ) -> Result<ConnectionDetails, Error> {
         let mut transaction: Transaction<Postgres> = self.begin_change(&key).await?;
         if edge_gateway::is_connected(&mut transaction, &key).await? {
             return Err(Error::AlreadyConnected);
         }
-        let restored: RestoredEdge = edge_gateway::restore_edge(&mut transaction, &key)
+        let restored: ConnectionDetails = edge_gateway::restore_edge(&mut transaction, &key)
             .await?
             .ok_or(Error::NoRemovedConnection)?;
         commit_unless_cancelled(transaction, is_cancelled).await?;
-        Ok(restored.note)
+        Ok(restored)
     }
 
     /// Disconnects two nodes, deleted or not. The connection is kept, marked deleted.

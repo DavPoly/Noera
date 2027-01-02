@@ -14,7 +14,9 @@ use super::edge_model::{
     NeighborsOutput,
 };
 use crate::common::errors::{Error, ValidationError};
-use crate::graph::edges::edge_model::{ConnectionKey, NeighborRequest, Neighborhood, Note};
+use crate::graph::edges::edge_model::{
+    ConnectionDetails, ConnectionKey, NeighborRequest, Neighborhood,
+};
 use crate::mcp::mcp_tool_server::{McpToolServer, parse_end, parse_id, report};
 
 /// The checked ends and relation of a call, and how they are answered.
@@ -48,21 +50,17 @@ impl McpToolServer {
     ) -> Result<Json<ConnectedOutput>, String> {
         let (key, connection): (ConnectionKey, ConnectionOutput) =
             parse_connection("connect", &input.from, &input.to, input.relation)?;
-        let note: Option<Note> = input
-            .note
-            .map(|text: String| -> Result<Note, ValidationError> { Note::new(&text) })
-            .transpose()
-            .map_err(|error: ValidationError| -> String { report("connect", &error.into()) })?;
+        let details: ConnectionDetails =
+            ConnectionDetails::new(input.note.as_deref(), input.start, input.end)
+                .map_err(|error: ValidationError| -> String { report("connect", &error.into()) })?;
         self.edge_service
-            .connect(key, note.as_ref(), || -> bool {
-                cancellation.is_cancelled()
-            })
+            .connect(key, &details, || -> bool { cancellation.is_cancelled() })
             .await
             .map_err(|error: Error| -> String { report("connect", &error) })?;
         tracing::info!(from = %connection.from, to = %connection.to, "nodes connected");
         Ok(Json(ConnectedOutput {
             connection,
-            note: note.map(|note: Note| -> String { note.as_str().to_owned() }),
+            details,
         }))
     }
 
@@ -96,13 +94,16 @@ impl McpToolServer {
     ) -> Result<Json<ConnectedOutput>, String> {
         let (key, connection): (ConnectionKey, ConnectionOutput) =
             parse_connection("restore_connection", &input.from, &input.to, input.relation)?;
-        let note: Option<String> = self
+        let details: ConnectionDetails = self
             .edge_service
             .restore(key, || -> bool { cancellation.is_cancelled() })
             .await
             .map_err(|error: Error| -> String { report("restore_connection", &error) })?;
         tracing::info!(from = %connection.from, to = %connection.to, "connection restored");
-        Ok(Json(ConnectedOutput { connection, note }))
+        Ok(Json(ConnectedOutput {
+            connection,
+            details,
+        }))
     }
 
     #[tool(

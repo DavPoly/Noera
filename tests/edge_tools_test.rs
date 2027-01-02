@@ -28,6 +28,8 @@ async fn connect_returns_the_connection_with_its_trimmed_note(pool: PgPool) {
     let connected: Value = output(call(&client, "connect", arguments.clone()).await);
 
     arguments["note"] = json!("why");
+    arguments["start"] = json!(null);
+    arguments["end"] = json!(null);
     assert_eq!(connected, arguments);
 }
 
@@ -43,11 +45,13 @@ async fn disconnect_returns_the_connection(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
-async fn restore_connection_returns_the_connection_with_its_note(pool: PgPool) {
+async fn restore_connection_returns_the_note_and_dates(pool: PgPool) {
     let client: Client = connect(pool).await;
     let ends: Value = two_notes(&client).await;
     let mut arguments: Value = ends.clone();
     arguments["note"] = json!("why");
+    arguments["start"] = json!("2027-03");
+    arguments["end"] = json!("2020");
     let connected: Value = output(call(&client, "connect", arguments).await);
     output(call(&client, "disconnect", ends.clone()).await);
 
@@ -93,6 +97,8 @@ async fn broken_rules_are_reported_as_tool_errors(pool: PgPool) {
         ("to", ends["from"].clone(), "itself"),
         ("relation", json!("Depends on"), "relation must"),
         ("note", json!("  "), "blank"),
+        ("start", json!("2027-13"), "start must be a date"),
+        ("end", json!("soon"), "end must be a date"),
     ] {
         let mut arguments: Value = ends.clone();
         arguments[field] = value;
@@ -130,7 +136,10 @@ async fn unknown_arguments_are_refused(pool: PgPool) {
 async fn neighbors_returns_each_node_with_the_connection_to_it(pool: PgPool) {
     let client: Client = connect(pool).await;
     let ends: Value = two_notes(&client).await;
-    let connection: Value = output(call(&client, "connect", ends.clone()).await);
+    let mut dated: Value = ends.clone();
+    dated["start"] = json!("2027");
+    dated["end"] = json!("2028-02-29");
+    let connection: Value = output(call(&client, "connect", dated).await);
 
     let arguments: Value = json!({ "id": ends["to"] });
     let found: Value = output(call(&client, "neighbors", arguments).await);

@@ -1,10 +1,13 @@
 //! Shapes of connections and the validation of new ones.
 
+use schemars::JsonSchema;
+use serde::Serialize;
 use uuid::Uuid;
 
 use super::edge_constants::{MAX_DEPTH, MAX_NOTE_CHARS};
 use crate::common::errors::ValidationError;
 use crate::common::validation::{check_name, check_trimmed};
+use crate::graph::fields::field_formats::check_period;
 
 /// What tells one connection from another: its two ends and its relation.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -96,8 +99,9 @@ pub struct Neighbor {
     /// The connection that reached the node.
     #[sqlx(flatten)]
     pub connection: ConnectionKey,
-    /// Why the two are connected.
-    pub note: Option<String>,
+    /// Why and when the two are connected.
+    #[sqlx(flatten)]
+    pub details: ConnectionDetails,
     /// How many nodes were reached, including those left out.
     pub(super) total: i64,
 }
@@ -112,37 +116,53 @@ pub struct Neighborhood {
     pub total: i64,
 }
 
-/// A disconnected connection that was brought back.
-#[derive(Debug, sqlx::FromRow)]
-pub struct RestoredEdge {
-    /// The note it had, if any.
+/// Why two nodes are connected and when that held, checked.
+#[derive(Debug, Clone, Serialize, JsonSchema, sqlx::FromRow)]
+pub struct ConnectionDetails {
+    /// Why the two are connected.
     pub(super) note: Option<String>,
+    /// When it began.
+    #[sqlx(rename = "start_date")]
+    pub(super) start: Option<String>,
+    /// When it ended.
+    #[sqlx(rename = "end_date")]
+    pub(super) end: Option<String>,
 }
 
-/// The note of a connection, trimmed and checked.
-#[derive(Debug, Clone)]
-pub struct Note(String);
-
-impl Note {
-    /// Trims and checks a note.
+impl ConnectionDetails {
+    /// Trims and checks the note, and checks the dates. The end may precede the start.
     ///
     /// # Errors
     ///
     /// Returns [`ValidationError`] when the trimmed note is blank, longer than
-    /// [`MAX_NOTE_CHARS`] or holds a NUL character.
-    pub fn new(text: &str) -> Result<Self, ValidationError> {
-        check_trimmed("note", text, MAX_NOTE_CHARS).map(Self)
+    /// [`MAX_NOTE_CHARS`] or holds a NUL character, or a date is not a partial date that
+    /// exists.
+    pub fn new(
+        note: Option<&str>,
+        start: Option<String>,
+        end: Option<String>,
+    ) -> Result<Self, ValidationError> {
+        let note: Option<String> = note
+            .map(|text: &str| -> Result<String, ValidationError> {
+                check_trimmed("note", text, MAX_NOTE_CHARS)
+            })
+            .transpose()?;
+        check_period(start.as_deref(), end.as_deref())?;
+        Ok(Self { note, start, end })
     }
 
-    /// The trimmed text.
+    /// Why the two are connected, if that was given.
     #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
+    pub fn note(&self) -> Option<&str> {
+        self.note.as_deref()
     }
 }
 
 #[cfg(test)]
 mod tests {
+    // A failed expectation is how a test fails.
+    #![allow(clippy::unwrap_used)]
+
     use super::*;
 
     fn key(relation: &str) -> Result<ConnectionKey, ValidationError> {
@@ -163,19 +183,23 @@ mod tests {
         assert_eq!(error, Some(ValidationError::SelfConnection));
     }
 
+    fn details(note: &str) -> Result<ConnectionDetails, ValidationError> {
+        ConnectionDetails::new(Some(note), None, None)
+    }
+
     #[test]
     fn note_is_trimmed_before_the_length_limit_applies() {
         let longest: String = "é".repeat(MAX_NOTE_CHARS);
 
-        let note: Result<Note, ValidationError> = Note::new(&format!(" {longest}\n"));
+        let checked: ConnectionDetails = details(&format!(" {longest}\n")).unwrap();
 
-        assert_eq!(note.as_ref().map(Note::as_str), Ok(longest.as_str()));
+        assert_eq!(checked.note(), Some(longest.as_str()));
     }
 
     #[test]
     fn blank_or_too_long_note_is_rejected() {
         for note in [" \n", &"é".repeat(MAX_NOTE_CHARS + 1)] {
-            assert!(Note::new(note).is_err());
+            assert!(details(note).is_err());
         }
     }
 }
