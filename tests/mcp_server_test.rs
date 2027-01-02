@@ -88,11 +88,13 @@ async fn every_tool_publishes_a_description_and_schemas(pool: PgPool) {
             "list_types_and_relations",
             "map_skill",
             "neighbors",
+            "restore_connection",
             "restore_node",
             "restore_skill_mapping",
             "revert_node",
             "search",
             "unmap_skill",
+            "update_connection",
             "update_node",
             "update_skill_mapping"
         ]
@@ -120,6 +122,7 @@ async fn every_tool_publishes_a_description_and_schemas(pool: PgPool) {
             "disconnect",
             "revert_node",
             "unmap_skill",
+            "update_connection",
             "update_node",
             "update_skill_mapping"
         ]

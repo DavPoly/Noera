@@ -4,6 +4,7 @@ use chrono::NaiveDate;
 use url::Url;
 
 use super::field_constants::WEB_URL_SCHEMES;
+use crate::common::errors::ValidationError;
 
 /// Whether the text is YYYY, YYYY-MM or YYYY-MM-DD and names a time in the calendar.
 pub fn is_partial_date(text: &str) -> bool {
@@ -22,6 +23,22 @@ pub fn is_partial_date(text: &str) -> bool {
     };
     i32::try_from(year)
         .is_ok_and(|year: i32| -> bool { NaiveDate::from_ymd_opt(year, month, day).is_some() })
+}
+
+/// Checks that each date given for `start` and `end` is a partial date. The end may precede
+/// the start.
+///
+/// # Errors
+///
+/// Returns [`ValidationError::InvalidDate`] naming the first of `start` and `end` that is
+/// not a partial date.
+pub fn check_period(start: Option<&str>, end: Option<&str>) -> Result<(), ValidationError> {
+    for (field, date) in [("start", start), ("end", end)] {
+        if date.is_some_and(|date: &str| -> bool { !is_partial_date(date) }) {
+            return Err(ValidationError::InvalidDate { field });
+        }
+    }
+    Ok(())
 }
 
 /// The number that exactly `length` ASCII digits spell.
