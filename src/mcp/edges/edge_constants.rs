@@ -7,10 +7,11 @@ points from one to the other. Use it when the user says how two saved things rel
 underscore, starting with a letter; a new name is created, so check `list_types_and_relations` \
 first for one that fits) and optionally `note` (why they are connected; 1 to 500 characters after \
 trimming), `start` and `end` (when it held: YYYY, YYYY-MM or YYYY-MM-DD; `end` may precede \
-`start`). To record that a skill was used, learned or taught, give the skill as `from`, the job, project \
-or other note as `to`, `used`, `learned` or `taught` as `relation` and any proof as `note`; \
-these three are refused from another note to a skill. \
-Returns `from`, `to`, `relation`, `note`, `start` and `end` (null when absent). Saves only what is given: after `disconnect`, use `restore_connection` to bring the old connection back. \
+`start`). To record that a skill was used, learned or taught, give the skill as `from`, the job, \
+project or other note as `to`, `used`, `learned` or `taught` as `relation` and any proof as \
+`note`; these three are refused from another note to a skill. Returns `from`, `to`, `relation`, \
+`note`, `start` and `end` (null when absent). Saves only what is given: after `disconnect`, use \
+`restore_connection` to bring the old connection back. \
 To change a live connection, use `update_connection`. Fails without changing anything when a node \
 is missing or deleted, the nodes are already connected this way, a rule is broken or the database \
 is unreachable. Example: {\"from\": \"3f2b8c1e-5d4a-4b7e-9c1f-0a2b3c4d5e6f\", \"to\": \
