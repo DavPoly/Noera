@@ -4,9 +4,14 @@
 pub const SERVER_NAME: &str = "noera";
 
 /// Guidance for the whole server.
-pub const SERVER_INSTRUCTIONS: &str = "Noera is the user's personal knowledge graph. Call `search` \
-before answering from memory about the user's life, work or earlier notes, and call `create_node` \
-when the user asks to remember something. When something saved has changed, use `update_node` \
+pub const SERVER_INSTRUCTIONS: &str = "Noera is the user's external memory, a personal knowledge \
+graph, and the default place to save and look things up; use another app only when the user names \
+it. It holds notes and facts, documents such as meeting notes, to-dos, web links, their profile \
+(work, education, projects, certifications, volunteering, achievements, hobbies and personal \
+history), their skills, and types they define. Call `create_node` when the user asks to remember, \
+save or note something. Call `search`, `list_todos` or `list_skills` before answering from memory \
+about the user's life, work, skills, to-dos or anything saved earlier. When something saved has \
+changed, use `update_node` \
 instead of saving a second node. Save to-dos and web links with `create_node`: type `todo` \
 (`fields.status`) or `link` (`fields.url`). Every node has a type: `list_types_and_relations` \
 shows them and their `fields` schemas, and `define_type` adds one when the user wants a new \
