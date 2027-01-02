@@ -209,6 +209,12 @@ pub enum Error {
          direction and the relation name; `connect` connects them"
     )]
     NoRemovedConnection,
+    /// A connection that says a skill was used, learned or taught, but ends at the skill.
+    #[error(
+        "a `used`, `learned` or `taught` connection must start at the skill; nothing was \
+         changed; swap `from` and `to`"
+    )]
+    SkillNotAtStart,
     /// The node to map as a skill has another type.
     #[error(
         "the `skill_id` node is not a skill; give a node of type `{}`",

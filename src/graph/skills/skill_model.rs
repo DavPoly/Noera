@@ -22,6 +22,21 @@ pub enum SkillRelation {
     Taught,
 }
 
+impl SkillRelation {
+    /// Every relation.
+    pub const ALL: [Self; 3] = [Self::Used, Self::Learned, Self::Taught];
+
+    /// The name of the connection that says this.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Used => "used",
+            Self::Learned => "learned",
+            Self::Taught => "taught",
+        }
+    }
+}
+
 /// What tells one mapping from another.
 #[derive(Debug, Clone, Copy)]
 pub struct MappingKey {
@@ -238,7 +253,11 @@ mod tests {
     }
 
     #[test]
-    fn every_kind_and_level_is_listed_under_its_serde_name() {
+    fn every_relation_kind_and_level_is_listed_under_its_serde_name() {
+        assert_names(
+            &SkillRelation::ALL,
+            &SkillRelation::ALL.map(SkillRelation::as_str),
+        );
         assert_names(&SkillKind::ALL, &SkillKind::ALL.map(SkillKind::as_str));
         assert_names(&SkillLevel::ALL, &SkillLevel::ALL.map(SkillLevel::as_str));
         assert!(SkillLevel::ALL.is_sorted());
