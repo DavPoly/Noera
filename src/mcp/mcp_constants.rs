@@ -11,7 +11,10 @@ instead of saving a second node. Save to-dos and web links with `create_node`: t
 (`fields.status`) or `link` (`fields.url`). Every node has a type: `list_types_and_relations` \
 shows them and their `fields` schemas, and `define_type` adds one when the user wants a new \
 category. When the user says how two saved things relate, `connect` them, reusing a relationship \
-name that `list_types_and_relations` shows. Change its note or dates with `update_connection`; \
+name that `list_types_and_relations` shows. When the user used, learned or taught a skill \
+somewhere, `connect` from the skill to that job, project or other note with `relation` `used`, \
+`learned` or `taught`, saving the skill first with type `skill` if `list_skills` does not show \
+it. Change its note or dates with `update_connection`; \
 `disconnect` only when the user asks, and `restore_connection` brings a disconnected one back. \
 Delete only when the user asks; deleted nodes can be restored and every earlier version is kept. \
 Changing a saved node names the revision you read, so read the node again when it is refused. \
@@ -30,7 +33,8 @@ optional `due` (YYYY, YYYY-MM or YYYY-MM-DD). Web link: type `link`, `fields` `u
 `work`, `education`, `project`, `certification`, `volunteering`, `achievement`, `hobby` and \
 `personal_history`: `list_types_and_relations` shows their fields. Skill: type `skill`, the \
 skill's name as `title`, `fields` `kind` (technical, tool, spoken_language or soft) and optional \
-`level` (beginner, basic, intermediate, advanced or expert). Returns the new node's `id`, \
+`level` (beginner, basic, intermediate, advanced or expert); to say where it was used, learned \
+or taught, `connect` from the skill. Returns the new node's `id`, \
 `type`, `title`, `revision` and `embedding_status` (`state`: `ready`, `pending` or `failed` with a \
 `reason`). Every call saves a new node, even when an identical one exists, so do not retry a call \
 that succeeded. A long body is split into chunks at its headings, short neighbouring sections \
