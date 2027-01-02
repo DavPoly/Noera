@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::skill_constants::MAX_PROOF_CHARS;
 use crate::common::errors::ValidationError;
 use crate::common::validation::check_trimmed;
-use crate::graph::fields::field_formats::is_partial_date;
+use crate::graph::fields::field_formats::check_period;
 
 /// How a skill relates to a node.
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, JsonSchema, sqlx::Type)]
@@ -82,14 +82,7 @@ impl MappingDetails {
         end: Option<String>,
         proof: Option<&str>,
     ) -> Result<Self, ValidationError> {
-        for (field, date) in [("start", &start), ("end", &end)] {
-            if date
-                .as_deref()
-                .is_some_and(|date: &str| -> bool { !is_partial_date(date) })
-            {
-                return Err(ValidationError::InvalidDate { field });
-            }
-        }
+        check_period(start.as_deref(), end.as_deref())?;
         let proof: Option<String> = proof
             .map(|text: &str| -> Result<String, ValidationError> {
                 check_trimmed("proof", text, MAX_PROOF_CHARS)

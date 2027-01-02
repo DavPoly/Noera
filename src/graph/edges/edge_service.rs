@@ -1,10 +1,12 @@
-//! Connecting and disconnecting nodes, and walking their connections.
+//! Connecting, changing, disconnecting and restoring, and walking connections.
 
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use super::edge_gateway;
-use super::edge_model::{ConnectionKey, Neighbor, NeighborRequest, Neighborhood, Note};
+use super::edge_model::{
+    ConnectionDetails, ConnectionKey, Neighbor, NeighborRequest, Neighborhood,
+};
 use crate::common::errors::Error;
 use crate::common::transaction::commit_unless_cancelled;
 use crate::graph::node_ends::node_end_gateway::{self, LockedEnd};
@@ -28,11 +30,8 @@ impl EdgeService {
         Self { pool }
     }
 
-    /// Connects two live nodes, adding the relation name on its first use, and returns
-    /// the note the connection has.
-    ///
-    /// Without a note, a disconnected connection comes back with the note it had. With
-    /// one, a new connection is saved and the old note stays in the history.
+    /// Connects two live nodes, adding the relation name on its first use. A disconnected
+    /// connection is not brought back: it stays in the history.
     ///
     /// # Errors
     ///
@@ -41,25 +40,60 @@ impl EdgeService {
     pub async fn connect(
         &self,
         key: ConnectionKey,
-        note: Option<Note>,
+        details: &ConnectionDetails,
         is_cancelled: impl Fn() -> bool + Send,
-    ) -> Result<Option<String>, Error> {
-        let mut transaction: Transaction<Postgres> = self.pool.begin().await?;
-        let ends: [(&str, Uuid); 2] = key.ends();
-        let found: Vec<LockedEnd> = node_end_gateway::lock_ends(&mut transaction, ends).await?;
-        check_ends(ends, &found)?;
+    ) -> Result<(), Error> {
+        let mut transaction: Transaction<Postgres> = self.begin_change(&key).await?;
         edge_gateway::insert_relation(&mut transaction, &key.relation).await?;
-        if note.is_none()
-            && let Some(restored) = edge_gateway::restore_edge(&mut transaction, &key).await?
-        {
-            commit_unless_cancelled(transaction, is_cancelled).await?;
-            return Ok(restored.note);
-        }
-        if !edge_gateway::insert_edge(&mut transaction, &key, note.as_ref()).await? {
+        if !edge_gateway::insert_edge(&mut transaction, &key, details).await? {
             return Err(Error::AlreadyConnected);
         }
+        commit_unless_cancelled(transaction, is_cancelled).await
+    }
+
+    /// Replaces the details of a live connection and returns the old ones. The old row is
+    /// kept, marked deleted.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MissingEnd`], [`Error::DeletedEnd`], [`Error::NotConnected`],
+    /// [`Error::Cancelled`] or [`Error::Database`].
+    pub async fn update(
+        &self,
+        key: ConnectionKey,
+        details: &ConnectionDetails,
+        is_cancelled: impl Fn() -> bool + Send,
+    ) -> Result<ConnectionDetails, Error> {
+        let mut transaction: Transaction<Postgres> = self.begin_change(&key).await?;
+        let replaced: ConnectionDetails = edge_gateway::delete_edge(&mut transaction, &key)
+            .await?
+            .ok_or(Error::NotConnected)?;
+        edge_gateway::insert_edge(&mut transaction, &key, details).await?;
         commit_unless_cancelled(transaction, is_cancelled).await?;
-        Ok(note.map(|note: Note| -> String { note.as_str().to_owned() }))
+        Ok(replaced)
+    }
+
+    /// Brings back the latest disconnected connection between two live nodes, and returns
+    /// its note and dates.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MissingEnd`], [`Error::DeletedEnd`], [`Error::AlreadyConnected`],
+    /// [`Error::NoRemovedConnection`], [`Error::Cancelled`] or [`Error::Database`].
+    pub async fn restore(
+        &self,
+        key: ConnectionKey,
+        is_cancelled: impl Fn() -> bool + Send,
+    ) -> Result<ConnectionDetails, Error> {
+        let mut transaction: Transaction<Postgres> = self.begin_change(&key).await?;
+        if edge_gateway::is_connected(&mut transaction, &key).await? {
+            return Err(Error::AlreadyConnected);
+        }
+        let restored: ConnectionDetails = edge_gateway::restore_edge(&mut transaction, &key)
+            .await?
+            .ok_or(Error::NoRemovedConnection)?;
+        commit_unless_cancelled(transaction, is_cancelled).await?;
+        Ok(restored)
     }
 
     /// Disconnects two nodes, deleted or not. The connection is kept, marked deleted.
@@ -73,10 +107,12 @@ impl EdgeService {
         is_cancelled: impl Fn() -> bool + Send,
     ) -> Result<(), Error> {
         let mut transaction: Transaction<Postgres> = self.pool.begin().await?;
-        // Without this, a concurrent `connect` could add a connection without the note
-        // instead of restoring this one.
+        // Without this, a concurrent `restore` would still see the connection and be refused.
         node_end_gateway::lock_ends(&mut transaction, key.ends()).await?;
-        if !edge_gateway::delete_edge(&mut transaction, &key).await? {
+        if edge_gateway::delete_edge(&mut transaction, &key)
+            .await?
+            .is_none()
+        {
             return Err(Error::NotConnected);
         }
         commit_unless_cancelled(transaction, is_cancelled).await
@@ -109,5 +145,17 @@ impl EdgeService {
     /// Returns [`Error::Database`].
     pub async fn relations(&self) -> Result<Vec<String>, Error> {
         Ok(edge_gateway::list_relations(&self.pool).await?)
+    }
+
+    /// Starts a transaction with both ends locked and live.
+    async fn begin_change(
+        &self,
+        key: &ConnectionKey,
+    ) -> Result<Transaction<'static, Postgres>, Error> {
+        let mut transaction: Transaction<Postgres> = self.pool.begin().await?;
+        let ends: [(&str, Uuid); 2] = key.ends();
+        let found: Vec<LockedEnd> = node_end_gateway::lock_ends(&mut transaction, ends).await?;
+        check_ends(ends, &found)?;
+        Ok(transaction)
     }
 }

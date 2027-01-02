@@ -28,6 +28,8 @@ async fn connect_returns_the_connection_with_its_trimmed_note(pool: PgPool) {
     let connected: Value = output(call(&client, "connect", arguments.clone()).await);
 
     arguments["note"] = json!("why");
+    arguments["start"] = json!(null);
+    arguments["end"] = json!(null);
     assert_eq!(connected, arguments);
 }
 
@@ -40,6 +42,63 @@ async fn disconnect_returns_the_connection(pool: PgPool) {
     let disconnected: Value = output(call(&client, "disconnect", ends.clone()).await);
 
     assert_eq!(disconnected, ends);
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn restore_connection_returns_the_note_and_dates(pool: PgPool) {
+    let client: Client = connect(pool).await;
+    let ends: Value = two_notes(&client).await;
+    let mut arguments: Value = ends.clone();
+    arguments["note"] = json!("why");
+    arguments["start"] = json!("2027-03");
+    arguments["end"] = json!("2020");
+    let connected: Value = output(call(&client, "connect", arguments).await);
+    output(call(&client, "disconnect", ends.clone()).await);
+
+    let restored: Value = output(call(&client, "restore_connection", ends.clone()).await);
+    let message: String = error_text(&call(&client, "restore_connection", ends).await);
+
+    assert_eq!(restored, connected);
+    assert!(message.contains("already connected"), "{message}");
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn update_connection_replaces_all_details_and_keeps_the_old_row(pool: PgPool) {
+    let client: Client = connect(pool.clone()).await;
+    let mut arguments: Value = two_notes(&client).await;
+    arguments["note"] = json!("old");
+    arguments["start"] = json!("2027");
+    output(call(&client, "connect", arguments.clone()).await);
+    arguments["note"] = json!(null);
+    arguments["start"] = json!(null);
+    arguments["end"] = json!("2028");
+
+    let updated: Value = output(call(&client, "update_connection", arguments.clone()).await);
+
+    let mut expected: Value = arguments;
+    expected["replaced"] = json!({ "note": "old", "start": "2027", "end": null });
+    assert_eq!(updated, expected);
+    let live: Vec<bool> =
+        sqlx::query_scalar("SELECT deleted_at IS NULL FROM edges ORDER BY created_at")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(live, [false, true]);
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn update_connection_is_refused_without_a_live_connection_and_ends(pool: PgPool) {
+    let client: Client = connect(pool).await;
+    let ends: Value = two_notes(&client).await;
+
+    let unconnected: String = error_text(&call(&client, "update_connection", ends.clone()).await);
+    output(call(&client, "connect", ends.clone()).await);
+    let delete: Value = json!({ "id": ends["to"], "expected_revision": 1 });
+    output(call(&client, "delete_node", delete).await);
+    let deleted: String = error_text(&call(&client, "update_connection", ends).await);
+
+    assert!(unconnected.contains("not connected"), "{unconnected}");
+    assert!(deleted.contains("`to` node is deleted"), "{deleted}");
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
@@ -77,6 +136,8 @@ async fn broken_rules_are_reported_as_tool_errors(pool: PgPool) {
         ("to", ends["from"].clone(), "itself"),
         ("relation", json!("Depends on"), "relation must"),
         ("note", json!("  "), "blank"),
+        ("start", json!("2027-13"), "start must be a date"),
+        ("end", json!("soon"), "end must be a date"),
     ] {
         let mut arguments: Value = ends.clone();
         arguments[field] = value;
@@ -103,7 +164,12 @@ async fn unknown_arguments_are_refused(pool: PgPool) {
     let mut arguments: Value = two_notes(&client).await;
     arguments["extra"] = json!(1);
 
-    for tool in ["connect", "disconnect"] {
+    for tool in [
+        "connect",
+        "update_connection",
+        "disconnect",
+        "restore_connection",
+    ] {
         let message: String = error_text(&call(&client, tool, arguments.clone()).await);
 
         assert!(message.contains("unknown field `extra`"), "{message}");
@@ -114,7 +180,10 @@ async fn unknown_arguments_are_refused(pool: PgPool) {
 async fn neighbors_returns_each_node_with_the_connection_to_it(pool: PgPool) {
     let client: Client = connect(pool).await;
     let ends: Value = two_notes(&client).await;
-    let connection: Value = output(call(&client, "connect", ends.clone()).await);
+    let mut dated: Value = ends.clone();
+    dated["start"] = json!("2027");
+    dated["end"] = json!("2028-02-29");
+    let connection: Value = output(call(&client, "connect", dated).await);
 
     let arguments: Value = json!({ "id": ends["to"] });
     let found: Value = output(call(&client, "neighbors", arguments).await);
