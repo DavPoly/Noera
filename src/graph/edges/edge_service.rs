@@ -7,12 +7,14 @@ use super::edge_gateway;
 use super::edge_model::{
     ConnectionDetails, ConnectionKey, Neighbor, NeighborRequest, Neighborhood,
 };
+use crate::common::constants::SKILL_TYPE;
 use crate::common::errors::Error;
 use crate::common::transaction::commit_unless_cancelled;
 use crate::graph::node_ends::node_end_gateway::{self, LockedEnd};
 use crate::graph::node_ends::node_end_service::check_ends;
 use crate::graph::node_gateway;
 use crate::graph::node_model::Node;
+use crate::graph::skills::skill_model::SkillRelation;
 
 /// Operations on connections.
 ///
@@ -35,8 +37,8 @@ impl EdgeService {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::MissingEnd`], [`Error::DeletedEnd`], [`Error::AlreadyConnected`],
-    /// [`Error::Cancelled`] or [`Error::Database`].
+    /// Returns [`Error::MissingEnd`], [`Error::DeletedEnd`], [`Error::SkillNotAtStart`],
+    /// [`Error::AlreadyConnected`], [`Error::Cancelled`] or [`Error::Database`].
     pub async fn connect(
         &self,
         key: ConnectionKey,
@@ -56,8 +58,8 @@ impl EdgeService {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::MissingEnd`], [`Error::DeletedEnd`], [`Error::NotConnected`],
-    /// [`Error::Cancelled`] or [`Error::Database`].
+    /// Returns [`Error::MissingEnd`], [`Error::DeletedEnd`], [`Error::SkillNotAtStart`],
+    /// [`Error::NotConnected`], [`Error::Cancelled`] or [`Error::Database`].
     pub async fn update(
         &self,
         key: ConnectionKey,
@@ -78,8 +80,9 @@ impl EdgeService {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::MissingEnd`], [`Error::DeletedEnd`], [`Error::AlreadyConnected`],
-    /// [`Error::NoRemovedConnection`], [`Error::Cancelled`] or [`Error::Database`].
+    /// Returns [`Error::MissingEnd`], [`Error::DeletedEnd`], [`Error::SkillNotAtStart`],
+    /// [`Error::AlreadyConnected`], [`Error::NoRemovedConnection`], [`Error::Cancelled`] or
+    /// [`Error::Database`].
     pub async fn restore(
         &self,
         key: ConnectionKey,
@@ -147,7 +150,7 @@ impl EdgeService {
         Ok(edge_gateway::list_relations(&self.pool).await?)
     }
 
-    /// Starts a transaction with both ends locked and live.
+    /// Starts a transaction with both ends locked, live and in an allowed direction.
     async fn begin_change(
         &self,
         key: &ConnectionKey,
@@ -156,6 +159,23 @@ impl EdgeService {
         let ends: [(&str, Uuid); 2] = key.ends();
         let found: Vec<LockedEnd> = node_end_gateway::lock_ends(&mut transaction, ends).await?;
         check_ends(ends, &found)?;
+        check_skill_is_at_start(key, &found)?;
         Ok(transaction)
     }
+}
+
+/// Refuses a relation of skills that points at a skill from something else.
+fn check_skill_is_at_start(key: &ConnectionKey, found: &[LockedEnd]) -> Result<(), Error> {
+    let is_skill = |id: Uuid| -> bool {
+        found
+            .iter()
+            .any(|node: &LockedEnd| -> bool { node.id == id && node.node_type == SKILL_TYPE })
+    };
+    let is_skill_relation: bool = SkillRelation::ALL
+        .into_iter()
+        .any(|relation: SkillRelation| -> bool { relation.as_str() == key.relation });
+    if is_skill_relation && is_skill(key.target_id) && !is_skill(key.source_id) {
+        return Err(Error::SkillNotAtStart);
+    }
+    Ok(())
 }

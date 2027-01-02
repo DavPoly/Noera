@@ -1,4 +1,4 @@
-//! The tools that list skills, and map, unmap, restore and change their mappings.
+//! The tool that lists skills.
 
 pub mod skill_constants;
 pub mod skill_model;

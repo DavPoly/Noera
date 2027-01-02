@@ -7,7 +7,8 @@ mod support;
 
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use support::mcp_client::{Client, call, connect, error_text, output};
+use support::mcp_client::{Client, call, connect, create_id, error_text, output};
+use support::node_types::node_of;
 
 /// Arguments that connect two newly saved notes.
 async fn two_notes(client: &Client) -> Value {
@@ -99,6 +100,66 @@ async fn update_connection_is_refused_without_a_live_connection_and_ends(pool: P
 
     assert!(unconnected.contains("not connected"), "{unconnected}");
     assert!(deleted.contains("`to` node is deleted"), "{deleted}");
+}
+
+/// Saves a skill and returns its id.
+async fn skill_id(client: &Client) -> Value {
+    let skill: Value = node_of("skill", &json!({ "kind": "tool" }));
+    output(call(client, "create_node", skill).await)["id"].clone()
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn skill_relation_that_ends_at_the_skill_is_refused(pool: PgPool) {
+    let client: Client = connect(pool).await;
+    let note: Value = create_id(&client, "Job", "").await;
+    let skill: Value = skill_id(&client).await;
+
+    for relation in ["used", "learned", "taught"] {
+        let arguments: Value = json!({ "from": note, "to": skill, "relation": relation });
+        for tool in ["connect", "update_connection", "restore_connection"] {
+            let message: String = error_text(&call(&client, tool, arguments.clone()).await);
+
+            assert!(message.contains("swap `from` and `to`"), "{message}");
+        }
+    }
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn only_skill_relations_must_start_at_the_skill(pool: PgPool) {
+    let client: Client = connect(pool).await;
+    let note: Value = create_id(&client, "Job", "").await;
+    let other: Value = create_id(&client, "Other", "").await;
+    let skill: Value = skill_id(&client).await;
+    let second: Value = skill_id(&client).await;
+
+    for (from, to, relation) in [
+        (&skill, &note, "used"),
+        (&skill, &second, "taught"),
+        (&note, &other, "learned"),
+        (&note, &skill, "cites"),
+    ] {
+        let arguments: Value = json!({ "from": from, "to": to, "relation": relation });
+
+        output(call(&client, "connect", arguments).await);
+    }
+}
+
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn neighbors_shows_the_skills_used_at_a_note(pool: PgPool) {
+    let client: Client = connect(pool).await;
+    let note: Value = create_id(&client, "Job", "").await;
+    let skill: Value = skill_id(&client).await;
+    let arguments: Value = json!({ "from": skill, "to": note, "relation": "used" });
+    output(call(&client, "connect", arguments).await);
+
+    let found: Value = output(call(&client, "neighbors", json!({ "id": note })).await);
+
+    let neighbor: &Value = &found["neighbors"][0];
+    assert_eq!(
+        (&neighbor["id"], &neighbor["type"]),
+        (&skill, &json!("skill"))
+    );
+    assert_eq!(neighbor["connection"]["relation"], "used");
 }
 
 #[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
