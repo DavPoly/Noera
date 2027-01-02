@@ -27,6 +27,11 @@ pub fn is_partial_date(text: &str) -> bool {
 
 /// Checks that each date given for `start` and `end` is a partial date. The end may precede
 /// the start.
+///
+/// # Errors
+///
+/// Returns [`ValidationError::InvalidDate`] naming the first of `start` and `end` that is
+/// not a partial date.
 pub fn check_period(start: Option<&str>, end: Option<&str>) -> Result<(), ValidationError> {
     for (field, date) in [("start", start), ("end", end)] {
         if date.is_some_and(|date: &str| -> bool { !is_partial_date(date) }) {

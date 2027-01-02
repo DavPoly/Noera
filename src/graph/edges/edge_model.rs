@@ -160,9 +160,6 @@ impl ConnectionDetails {
 
 #[cfg(test)]
 mod tests {
-    // A failed expectation is how a test fails.
-    #![allow(clippy::unwrap_used)]
-
     use super::*;
 
     fn key(relation: &str) -> Result<ConnectionKey, ValidationError> {
@@ -191,9 +188,12 @@ mod tests {
     fn note_is_trimmed_before_the_length_limit_applies() {
         let longest: String = "é".repeat(MAX_NOTE_CHARS);
 
-        let checked: ConnectionDetails = details(&format!(" {longest}\n")).unwrap();
+        let checked: Result<ConnectionDetails, ValidationError> = details(&format!(" {longest}\n"));
 
-        assert_eq!(checked.note(), Some(longest.as_str()));
+        assert_eq!(
+            checked.as_ref().map(ConnectionDetails::note),
+            Ok(Some(longest.as_str()))
+        );
     }
 
     #[test]

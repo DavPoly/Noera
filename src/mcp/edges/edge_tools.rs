@@ -38,7 +38,7 @@ fn parse_connection(
 }
 
 /// The checked key of a call that saves a connection, and the connection as it will be saved.
-fn parse_details(
+fn parse_saved_connection(
     tool: &'static str,
     input: ConnectInput,
 ) -> Result<(ConnectionKey, ConnectedOutput), String> {
@@ -67,7 +67,8 @@ impl McpToolServer {
         Parameters(input): Parameters<ConnectInput>,
         cancellation: CancellationToken,
     ) -> Result<Json<ConnectedOutput>, String> {
-        let (key, saved): (ConnectionKey, ConnectedOutput) = parse_details("connect", input)?;
+        let (key, saved): (ConnectionKey, ConnectedOutput) =
+            parse_saved_connection("connect", input)?;
         self.edge_service
             .connect(key, &saved.details, || -> bool {
                 cancellation.is_cancelled()
@@ -89,7 +90,7 @@ impl McpToolServer {
         cancellation: CancellationToken,
     ) -> Result<Json<UpdatedConnectionOutput>, String> {
         let (key, saved): (ConnectionKey, ConnectedOutput) =
-            parse_details("update_connection", input)?;
+            parse_saved_connection("update_connection", input)?;
         let replaced: ConnectionDetails = self
             .edge_service
             .update(key, &saved.details, || -> bool {
