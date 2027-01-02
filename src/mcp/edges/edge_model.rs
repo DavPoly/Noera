@@ -7,7 +7,7 @@ use crate::common::constants::NAME_PATTERN;
 use crate::graph::edges::edge_constants::{DEFAULT_DEPTH, MAX_DEPTH, MAX_NOTE_CHARS};
 use crate::graph::edges::edge_model::{ConnectionDetails, Neighbor, Neighborhood};
 
-/// Input of `connect`.
+/// Input of `connect` and `update_connection`.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ConnectInput {
@@ -60,6 +60,16 @@ pub struct ConnectedOutput {
     /// The note and dates of the connection, each null when absent.
     #[serde(flatten)]
     pub details: ConnectionDetails,
+}
+
+/// Output of `update_connection`.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct UpdatedConnectionOutput {
+    /// The connection as it is now.
+    #[serde(flatten)]
+    pub saved: ConnectedOutput,
+    /// The note and dates it had before.
+    pub replaced: ConnectionDetails,
 }
 
 /// Input of `neighbors`.

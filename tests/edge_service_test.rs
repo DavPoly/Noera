@@ -309,6 +309,22 @@ async fn cancelled_disconnection_keeps_the_connection(pool: PgPool) {
     assert_eq!(fixture.stored().await, [(None, false)]);
 }
 
+#[sqlx::test(migrator = "noera::common::database::MIGRATOR")]
+async fn cancelled_update_keeps_the_connection_as_it_was(pool: PgPool) {
+    let fixture: Fixture = Fixture::new(pool).await;
+    fixture.connect(Some("old")).await.unwrap();
+
+    let cancelled: Result<ConnectionDetails, Error> = fixture
+        .service
+        .update(fixture.key.clone(), &details(Some("new")), || -> bool {
+            true
+        })
+        .await;
+
+    assert!(matches!(cancelled, Err(Error::Cancelled)));
+    assert_eq!(fixture.stored().await, [stored_edge("old", false)]);
+}
+
 /// Waits until this many sessions of the test database wait for a lock, or `task` ends.
 async fn wait_for_blocked<T>(pool: &PgPool, sessions: i64, task: &JoinHandle<T>) {
     let mut blocked: i64 = 0;

@@ -9,10 +9,16 @@ first for one that fits) and optionally `note` (why they are connected; 1 to 500
 trimming), `start` and `end` (when it held: YYYY, YYYY-MM or YYYY-MM-DD; `end` may precede \
 `start`). Returns `from`, `to`, `relation`, `note`, `start` and `end` (null when absent). Saves \
 only what is given: after `disconnect`, use `restore_connection` to bring the old connection back. \
-Fails without changing anything when a node is missing or deleted, the nodes are already connected \
-this way, a rule is broken or the database is unreachable. Example: {\"from\": \
-\"3f2b8c1e-5d4a-4b7e-9c1f-0a2b3c4d5e6f\", \"to\": \"9a1c7d2b-0e3f-4a5b-8c6d-1f2e3a4b5c6d\", \
-\"relation\": \"depends_on\"}";
+To change a live connection, use `update_connection`. Fails without changing anything when a node \
+is missing or deleted, the nodes are already connected this way, a rule is broken or the database \
+is unreachable. Example: {\"from\": \"3f2b8c1e-5d4a-4b7e-9c1f-0a2b3c4d5e6f\", \"to\": \
+\"9a1c7d2b-0e3f-4a5b-8c6d-1f2e3a4b5c6d\", \"relation\": \"depends_on\"}";
+
+/// Description of `update_connection`.
+pub const UPDATE_CONNECTION_DESCRIPTION: &str = "Change the note or dates of a connection. \
+Input as for `connect`; `note`, `start` and `end` replace all three, clearing those left out. \
+Returns the saved connection and the old three as `replaced`. Fails without changing anything \
+when a node is missing or deleted or the nodes are not connected this way.";
 
 /// Description of `disconnect`.
 pub const DISCONNECT_DESCRIPTION: &str = "Disconnect two nodes. Use it only when the user \

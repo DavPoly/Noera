@@ -1,4 +1,4 @@
-//! Connecting, disconnecting and restoring, and walking connections.
+//! Connecting, changing, disconnecting and restoring, and walking connections.
 
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
@@ -51,6 +51,28 @@ impl EdgeService {
         commit_unless_cancelled(transaction, is_cancelled).await
     }
 
+    /// Replaces the details of a live connection and returns the old ones. The old row is
+    /// kept, marked deleted.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MissingEnd`], [`Error::DeletedEnd`], [`Error::NotConnected`],
+    /// [`Error::Cancelled`] or [`Error::Database`].
+    pub async fn update(
+        &self,
+        key: ConnectionKey,
+        details: &ConnectionDetails,
+        is_cancelled: impl Fn() -> bool + Send,
+    ) -> Result<ConnectionDetails, Error> {
+        let mut transaction: Transaction<Postgres> = self.begin_change(&key).await?;
+        let replaced: ConnectionDetails = edge_gateway::delete_edge(&mut transaction, &key)
+            .await?
+            .ok_or(Error::NotConnected)?;
+        edge_gateway::insert_edge(&mut transaction, &key, details).await?;
+        commit_unless_cancelled(transaction, is_cancelled).await?;
+        Ok(replaced)
+    }
+
     /// Brings back the latest disconnected connection between two live nodes, and returns
     /// its note and dates.
     ///
@@ -87,7 +109,10 @@ impl EdgeService {
         let mut transaction: Transaction<Postgres> = self.pool.begin().await?;
         // Without this, a concurrent `restore` would still see the connection and be refused.
         node_end_gateway::lock_ends(&mut transaction, key.ends()).await?;
-        if !edge_gateway::delete_edge(&mut transaction, &key).await? {
+        if edge_gateway::delete_edge(&mut transaction, &key)
+            .await?
+            .is_none()
+        {
             return Err(Error::NotConnected);
         }
         commit_unless_cancelled(transaction, is_cancelled).await

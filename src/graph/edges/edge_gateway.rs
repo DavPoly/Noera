@@ -80,22 +80,21 @@ pub async fn restore_edge(
     .await
 }
 
-/// Marks a connection disconnected, and says whether there was one.
+/// Marks the live connection deleted and returns its details, if there was one.
 pub async fn delete_edge(
     connection: &mut PgConnection,
     key: &ConnectionKey,
-) -> Result<bool, sqlx::Error> {
-    let deleted: u64 = sqlx::query(
+) -> Result<Option<ConnectionDetails>, sqlx::Error> {
+    sqlx::query_as(
         "UPDATE edges SET deleted_at = clock_timestamp() \
-         WHERE source_id = $1 AND target_id = $2 AND relation = $3 AND deleted_at IS NULL",
+         WHERE source_id = $1 AND target_id = $2 AND relation = $3 AND deleted_at IS NULL \
+         RETURNING note, start_date, end_date",
     )
     .bind(key.source_id)
     .bind(key.target_id)
     .bind(&key.relation)
-    .execute(connection)
-    .await?
-    .rows_affected();
-    Ok(deleted == 1)
+    .fetch_optional(connection)
+    .await
 }
 
 /// The live nodes within reach of the start.

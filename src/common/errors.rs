@@ -193,8 +193,8 @@ pub enum Error {
     RevisionNotFound,
     /// The two nodes are already connected by this relation, in this direction.
     #[error(
-        "the nodes are already connected this way; nothing was changed; `disconnect` them first to \
-         connect them anew"
+        "the nodes are already connected this way; nothing was changed; to change the note or \
+         dates, use `update_connection`"
     )]
     AlreadyConnected,
     /// There is no such connection to disconnect.
