@@ -1,13 +1,11 @@
-//! SQL for skill mappings.
+//! SQL for listing skills.
 
 use sqlx::postgres::PgRow;
 use sqlx::{FromRow, PgConnection, Row};
 use uuid::Uuid;
 
 use super::skill_constants::MAX_LISTED_SKILLS;
-use super::skill_model::{
-    ListedMapping, ListedSkill, MappingDetails, MappingKey, SkillKind, SkillLevel,
-};
+use super::skill_model::{ListedMapping, ListedSkill, SkillKind, SkillLevel, SkillRelation};
 use crate::common::constants::SKILL_TYPE;
 
 /// The `WHERE` clause that the listing and its count share: `$1` is the skill type and
@@ -16,81 +14,6 @@ macro_rules! matching_skills {
     () => {
         "WHERE node_type = $1 AND deleted_at IS NULL AND ($2::uuid IS NULL OR id = $2)"
     };
-}
-
-/// Inserts a mapping unless the two are mapped this way already, and says whether it did.
-pub async fn insert_mapping(
-    connection: &mut PgConnection,
-    key: MappingKey,
-    details: &MappingDetails,
-) -> Result<bool, sqlx::Error> {
-    let inserted: u64 = sqlx::query(
-        "INSERT INTO skill_mappings (skill_id, node_id, relation, start_date, end_date, proof) \
-         VALUES ($1, $2, $3, $4, $5, $6) \
-         ON CONFLICT (skill_id, node_id, relation) WHERE deleted_at IS NULL DO NOTHING",
-    )
-    .bind(key.skill_id)
-    .bind(key.node_id)
-    .bind(key.relation)
-    .bind(&details.start)
-    .bind(&details.end)
-    .bind(&details.proof)
-    .execute(connection)
-    .await?
-    .rows_affected();
-    Ok(inserted == 1)
-}
-
-/// Marks the live mapping deleted and returns its details, if there was one.
-pub async fn delete_mapping(
-    connection: &mut PgConnection,
-    key: MappingKey,
-) -> Result<Option<MappingDetails>, sqlx::Error> {
-    sqlx::query_as(
-        "UPDATE skill_mappings SET deleted_at = clock_timestamp() \
-         WHERE skill_id = $1 AND node_id = $2 AND relation = $3 AND deleted_at IS NULL \
-         RETURNING start_date, end_date, proof",
-    )
-    .bind(key.skill_id)
-    .bind(key.node_id)
-    .bind(key.relation)
-    .fetch_optional(connection)
-    .await
-}
-
-/// Whether the two are mapped this way now.
-pub async fn is_mapped(
-    connection: &mut PgConnection,
-    key: MappingKey,
-) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM skill_mappings \
-         WHERE skill_id = $1 AND node_id = $2 AND relation = $3 AND deleted_at IS NULL)",
-    )
-    .bind(key.skill_id)
-    .bind(key.node_id)
-    .bind(key.relation)
-    .fetch_one(connection)
-    .await
-}
-
-/// Brings back the latest removed mapping and returns its details, if there was one. The two
-/// must not be mapped this way now.
-pub async fn restore_mapping(
-    connection: &mut PgConnection,
-    key: MappingKey,
-) -> Result<Option<MappingDetails>, sqlx::Error> {
-    sqlx::query_as(
-        "UPDATE skill_mappings SET deleted_at = NULL WHERE id = ( \
-         SELECT id FROM skill_mappings WHERE skill_id = $1 AND node_id = $2 AND relation = $3 \
-         AND deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT 1 \
-         ) RETURNING start_date, end_date, proof",
-    )
-    .bind(key.skill_id)
-    .bind(key.node_id)
-    .bind(key.relation)
-    .fetch_optional(connection)
-    .await
 }
 
 /// Live skills by name, without their mappings, at most [`MAX_LISTED_SKILLS`] after `offset`.
@@ -129,8 +52,9 @@ pub async fn count_skills(
         .await
 }
 
-/// The latest live mappings of these skills to live nodes, at most `cap` for each. Each comes
-/// with the id of its skill and how many mappings that skill has, including those left out.
+/// The latest live mappings of these skills to live nodes, at most `cap` for each. A mapping
+/// is a connection from the skill with one of the [`SkillRelation`] names. Each comes with the
+/// id of its skill and how many mappings that skill has, including those left out.
 pub async fn list_mappings(
     connection: &mut PgConnection,
     skill_ids: &[String],
@@ -138,17 +62,19 @@ pub async fn list_mappings(
 ) -> Result<Vec<(String, i64, ListedMapping)>, sqlx::Error> {
     let rows: Vec<PgRow> = sqlx::query(
         "SELECT * FROM ( \
-           SELECT skill_id::text AS skill_id, node_id::text AS node_id, node_type, title, \
-             relation, start_date, end_date, proof, \
-             count(*) OVER (PARTITION BY skill_id) AS total_mappings, \
-             row_number() OVER (PARTITION BY skill_id \
-               ORDER BY skill_mappings.created_at DESC, skill_mappings.id) AS position \
-           FROM skill_mappings JOIN nodes ON nodes.id = node_id AND nodes.deleted_at IS NULL \
-           WHERE skill_mappings.deleted_at IS NULL AND skill_id = ANY($1::uuid[]) \
+           SELECT source_id::text AS skill_id, target_id::text AS node_id, node_type, title, \
+             relation, note, start_date, end_date, \
+             count(*) OVER (PARTITION BY source_id) AS total_mappings, \
+             row_number() OVER (PARTITION BY source_id \
+               ORDER BY edges.created_at DESC, edges.id) AS position \
+           FROM edges JOIN nodes ON nodes.id = target_id AND nodes.deleted_at IS NULL \
+           WHERE edges.deleted_at IS NULL AND source_id = ANY($1::uuid[]) \
+             AND relation = ANY($3) \
          ) AS ranked WHERE position <= $2 ORDER BY skill_id, position",
     )
     .bind(skill_ids)
     .bind(i64::from(cap))
+    .bind(SkillRelation::ALL.map(SkillRelation::as_str).as_slice())
     .fetch_all(connection)
     .await?;
     rows.iter()

@@ -50,19 +50,24 @@ async fn skills_are_listed_by_name_with_their_live_mappings(pool: PgPool) {
     let job: Value = create_id(&client, "Job", "").await;
     let old: Value = create_id(&client, "Old job", "").await;
     for (node_id, relation) in [(&job, "used"), (&job, "taught"), (&old, "used")] {
-        let mapping: Value = json!({ "skill_id": rust, "node_id": node_id, "relation": relation,
+        let edge: Value = json!({ "from": rust, "to": node_id, "relation": relation,
             "start": "2027" });
-        output(call(&client, "map_skill", mapping).await);
+        output(call(&client, "connect", edge).await);
     }
-    let unmapped: Value = json!({ "skill_id": rust, "node_id": job, "relation": "taught" });
-    output(call(&client, "unmap_skill", unmapped).await);
+    let removed: Value = json!({ "from": rust, "to": job, "relation": "taught" });
+    output(call(&client, "disconnect", removed).await);
+    // Neither another relation nor a connection towards the skill is a mapping.
+    for (from, to, relation) in [(&rust, &job, "cites"), (&job, &rust, "cites")] {
+        let edge: Value = json!({ "from": from, "to": to, "relation": relation });
+        output(call(&client, "connect", edge).await);
+    }
     let deleted: Value = json!({ "id": old, "expected_revision": 1 });
     output(call(&client, "delete_node", deleted).await);
 
     let listed: Value = list_skills(&client, json!({})).await;
 
     let mapping: Value = json!({ "node_id": job, "type": "note", "title": "Job",
-        "relation": "used", "start": "2027", "end": null, "proof": null });
+        "relation": "used", "start": "2027", "end": null, "note": null });
     let first: Value = json!({ "id": cooking, "name": "Cooking", "kind": "soft",
         "level": null, "mappings": [], "total_mappings": 0 });
     let second: Value = json!({ "id": rust, "name": "Rust", "kind": "tool", "level": "advanced",
@@ -136,11 +141,15 @@ async fn latest_mappings_are_kept_up_to_the_cap(pool: PgPool) {
     let client: Client = connect(pool.clone()).await;
     let rust: Value = skill(&client, "Rust", json!({ "kind": "tool" })).await;
     // Each job is mapped a second after the one numbered before it.
+    sqlx::query("INSERT INTO edge_types (name) VALUES ('used')")
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query(
         "WITH jobs AS (INSERT INTO nodes (node_type, title, body) \
          SELECT 'note', number::text, '' FROM generate_series(1, 6) AS number \
          RETURNING id, title) \
-         INSERT INTO skill_mappings (skill_id, node_id, relation, created_at) \
+         INSERT INTO edges (source_id, target_id, relation, created_at) \
          SELECT $1::uuid, id, 'used', now() + title::int * interval '1 second' FROM jobs",
     )
     .bind(rust.as_str().unwrap())

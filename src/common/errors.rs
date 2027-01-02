@@ -2,8 +2,6 @@
 
 use std::path::PathBuf;
 
-use super::constants::SKILL_TYPE;
-
 /// Invalid or incomplete settings.
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
@@ -215,30 +213,6 @@ pub enum Error {
          changed; swap `from` and `to`"
     )]
     SkillNotAtStart,
-    /// The node to map as a skill has another type.
-    #[error(
-        "the `skill_id` node is not a skill; give a node of type `{}`",
-        SKILL_TYPE
-    )]
-    NotASkill,
-    /// The skill is already mapped to the node by this relation.
-    #[error(
-        "the skill is already mapped to the node this way; nothing was changed; to change the \
-         details, use `update_skill_mapping`"
-    )]
-    AlreadyMapped,
-    /// There is no such mapping to change or remove.
-    #[error(
-        "the skill is not mapped to the node this way; nothing was changed; check the ids and \
-         `relation`; `map_skill` maps them"
-    )]
-    NotMapped,
-    /// There is no removed mapping to bring back.
-    #[error(
-        "there is no removed mapping to restore; nothing was changed; check the ids and \
-         `relation`; `map_skill` maps them"
-    )]
-    NoRemovedMapping,
     /// The database rejected a request or could not be reached.
     #[error(
         "database error ({}); check that Postgres is running and `noera setup` has been run",

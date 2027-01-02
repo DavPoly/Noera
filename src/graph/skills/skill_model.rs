@@ -1,16 +1,12 @@
-//! Shapes of skill mappings and the validation of new ones.
+//! Shapes of listed skills.
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-use uuid::Uuid;
+use serde::Serialize;
 
-use super::skill_constants::MAX_PROOF_CHARS;
-use crate::common::errors::ValidationError;
-use crate::common::validation::check_trimmed;
-use crate::graph::fields::field_formats::check_period;
+use crate::graph::edges::edge_model::ConnectionDetails;
 
 /// How a skill relates to a node.
-#[derive(Debug, Clone, Copy, Deserialize, Serialize, JsonSchema, sqlx::Type)]
+#[derive(Debug, Clone, Copy, Serialize, JsonSchema, sqlx::Type)]
 #[serde(rename_all = "lowercase")]
 #[sqlx(type_name = "text", rename_all = "lowercase")]
 pub enum SkillRelation {
@@ -34,76 +30,6 @@ impl SkillRelation {
             Self::Learned => "learned",
             Self::Taught => "taught",
         }
-    }
-}
-
-/// What tells one mapping from another.
-#[derive(Debug, Clone, Copy)]
-pub struct MappingKey {
-    pub(super) skill_id: Uuid,
-    pub(super) node_id: Uuid,
-    pub(super) relation: SkillRelation,
-}
-
-impl MappingKey {
-    /// Checks that the skill and the node differ.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ValidationError::SelfConnection`] when both are the same node.
-    pub fn new(
-        skill_id: Uuid,
-        node_id: Uuid,
-        relation: SkillRelation,
-    ) -> Result<Self, ValidationError> {
-        if skill_id == node_id {
-            return Err(ValidationError::SelfConnection);
-        }
-        Ok(Self {
-            skill_id,
-            node_id,
-            relation,
-        })
-    }
-
-    /// The skill and the node, each named by its input.
-    pub(super) fn ends(&self) -> [(&'static str, Uuid); 2] {
-        [("skill_id", self.skill_id), ("node_id", self.node_id)]
-    }
-}
-
-/// When a mapping held and what shows it, checked.
-#[derive(Debug, Clone, Serialize, JsonSchema, sqlx::FromRow)]
-pub struct MappingDetails {
-    /// When it began.
-    #[sqlx(rename = "start_date")]
-    pub(super) start: Option<String>,
-    /// When it ended.
-    #[sqlx(rename = "end_date")]
-    pub(super) end: Option<String>,
-    /// What shows it.
-    pub(super) proof: Option<String>,
-}
-
-impl MappingDetails {
-    /// Checks the dates, and trims and checks the proof. The end may precede the start.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ValidationError`] when a date is not a partial date that exists, or the
-    /// trimmed proof is blank, longer than [`MAX_PROOF_CHARS`] or holds a NUL character.
-    pub fn new(
-        start: Option<String>,
-        end: Option<String>,
-        proof: Option<&str>,
-    ) -> Result<Self, ValidationError> {
-        check_period(start.as_deref(), end.as_deref())?;
-        let proof: Option<String> = proof
-            .map(|text: &str| -> Result<String, ValidationError> {
-                check_trimmed("proof", text, MAX_PROOF_CHARS)
-            })
-            .transpose()?;
-        Ok(Self { start, end, proof })
     }
 }
 
@@ -197,10 +123,10 @@ pub struct ListedMapping {
     pub title: String,
     /// How the skill relates to it.
     pub relation: SkillRelation,
-    /// When it held and what shows it.
+    /// The note and dates of the connection.
     #[serde(flatten)]
     #[sqlx(flatten)]
-    pub details: MappingDetails,
+    pub details: ConnectionDetails,
 }
 
 /// A skill and its mappings.
